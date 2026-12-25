@@ -1,0 +1,121 @@
+// Everything is kept in this browser (localStorage). Only call these in the browser.
+import { formatNumber, type Business, type DocKind, type Draft, type SavedDoc } from "./document";
+
+const KEYS = {
+  business: "saybill.business",
+  data: "saybill.data",
+  draft: "saybill.draft",
+};
+
+/** Made-up details, shown until the owner enters their own. */
+export const SAMPLE_BUSINESS: Business = {
+  name: "Desert Palm Services (Sample)",
+  address: "Office 12, Sample Building\nAl Quoz, Dubai, UAE",
+  phone: "+971 50 000 0000",
+  email: "hello@desertpalm.example",
+  trn: "",
+  logo: "",
+  bankName: "Sample Bank of the Gulf",
+  accountTitle: "Desert Palm Services (Sample)",
+  accountNumber: "0000123456789",
+  iban: "AE00 0000 0000 0000 0000 000",
+  swift: "SAMPAEXX",
+};
+
+export function usesSampleDetails(business: Business): boolean {
+  return (["name", "phone", "accountNumber", "iban"] as const).some(
+    (key) => business[key] === SAMPLE_BUSINESS[key],
+  );
+}
+
+function read<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/** Throws when the browser refuses to store (full or blocked). */
+function write(key: string, value: unknown) {
+  localStorage.setItem(key, JSON.stringify(value));
+}
+
+export const loadBusiness = (): Business => ({
+  ...SAMPLE_BUSINESS,
+  ...read<Partial<Business>>(KEYS.business, {}),
+});
+
+export const saveBusiness = (business: Business) => write(KEYS.business, business);
+
+export interface StoredDraft {
+  text: string;
+  draft: Draft | null;
+}
+
+export const loadDraft = () => read<StoredDraft>(KEYS.draft, { text: "", draft: null });
+
+export function storeDraft(value: StoredDraft) {
+  try {
+    write(KEYS.draft, value);
+  } catch {
+    // Losing the unsaved draft on reload is acceptable; saving a document reports errors.
+  }
+}
+
+interface StoredDoc extends Omit<SavedDoc, "business"> {
+  business: Omit<Business, "logo"> & { logoId: string };
+}
+
+interface Data {
+  counters: Record<DocKind, number>;
+  documents: StoredDoc[];
+  /** Each logo is stored once, however many documents use it. */
+  logos: Record<string, string>;
+}
+
+const loadData = () =>
+  read<Data>(KEYS.data, { counters: { quote: 0, invoice: 0 }, documents: [], logos: {} });
+
+function hash(value: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < value.length; i++) h = Math.imul(h ^ value.charCodeAt(i), 16777619);
+  return `${(h >>> 0).toString(36)}-${value.length}`;
+}
+
+function expand(doc: StoredDoc, logos: Data["logos"]): SavedDoc {
+  const { logoId, ...business } = doc.business;
+  return { ...doc, business: { ...business, logo: logos[logoId] ?? "" } };
+}
+
+/** Newest first. */
+export function listDocuments(): SavedDoc[] {
+  const data = loadData();
+  return data.documents.map((doc) => expand(doc, data.logos)).reverse();
+}
+
+export function getDocument(id: string): SavedDoc | null {
+  return listDocuments().find((doc) => doc.id === id) ?? null;
+}
+
+export function saveDocument(kind: DocKind, draft: Draft, business: Business): SavedDoc {
+  const data = loadData();
+  const sequence = data.counters[kind] + 1;
+  const { logo, ...details } = business;
+  const logoId = logo ? hash(logo) : "";
+  const doc: StoredDoc = {
+    ...draft,
+    notes: [],
+    id: `${kind}-${sequence}`,
+    kind,
+    number: formatNumber(kind, sequence),
+    business: { ...details, logoId },
+  };
+  write(KEYS.data, {
+    counters: { ...data.counters, [kind]: sequence },
+    documents: [...data.documents, doc],
+    logos: logo ? { ...data.logos, [logoId]: logo } : data.logos,
+  } satisfies Data);
+  return expand(doc, { [logoId]: logo });
+}

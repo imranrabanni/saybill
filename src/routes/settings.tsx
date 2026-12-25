@@ -1,0 +1,199 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState, type ChangeEvent } from "react";
+import { toast } from "sonner";
+
+import { AppHeader } from "@/components/app-header";
+import { Field } from "@/components/field";
+import { Button } from "@/components/ui/button";
+import type { Business } from "@/lib/document";
+import { loadBusiness, saveBusiness, usesSampleDetails } from "@/lib/storage";
+import { ENGLISH_HINT, isEnglishText, toLatin } from "@/lib/text";
+
+export const Route = createFileRoute("/settings")({
+  head: () => ({
+    meta: [
+      { title: "Business settings — SayBill" },
+      { name: "description", content: "Your business, logo and bank details for documents." },
+      { property: "og:title", content: "Business settings — SayBill" },
+      {
+        property: "og:description",
+        content: "Your business, logo and bank details for documents.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: SettingsPage,
+});
+
+type TextKey = Exclude<keyof Business, "logo">;
+
+const BUSINESS_FIELDS: [TextKey, string][] = [
+  ["name", "Business name"],
+  ["address", "Address"],
+  ["phone", "Phone"],
+  ["email", "Email"],
+  ["trn", "TRN (optional)"],
+];
+
+const BANK_FIELDS: [TextKey, string][] = [
+  ["bankName", "Bank name"],
+  ["accountTitle", "Account title"],
+  ["accountNumber", "Account number"],
+  ["iban", "IBAN"],
+  ["swift", "SWIFT"],
+];
+
+/** Shrinks the logo and turns it into a PNG, so it fits in browser storage and the PDF. */
+async function readLogo(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const scale = Math.min(1, 600 / image.naturalWidth, 300 / image.naturalHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("No canvas");
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/png");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function SettingsPage() {
+  const [business, setBusiness] = useState<Business | null>(null);
+
+  useEffect(() => setBusiness(loadBusiness()), []);
+
+  const set = (key: keyof Business, value: string) =>
+    setBusiness((current) => current && { ...current, [key]: value });
+
+  const onLogo = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      set("logo", await readLogo(file));
+    } catch {
+      toast.error("That image couldn't be read. Try a PNG or JPG.");
+    }
+  };
+
+  const fields = (list: [TextKey, string][], values: Business) =>
+    list.map(([key, label]) => (
+      <Field
+        key={key}
+        id={key}
+        label={label}
+        multiline={key === "address"}
+        value={values[key]}
+        error={isEnglishText(values[key]) ? undefined : ENGLISH_HINT}
+        onChange={(value) => set(key, value)}
+      />
+    ));
+
+  return (
+    <>
+      <AppHeader />
+      <main className="mx-auto max-w-2xl px-4 py-6">
+        <h1 className="font-display text-2xl font-bold text-navy">Business settings</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Shown on documents you save from now on. Kept only in this browser.
+        </p>
+        {business && (
+          <form
+            className="mt-6 space-y-8"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const entries = [...BUSINESS_FIELDS, ...BANK_FIELDS];
+              const bad = entries.find(([key]) => !isEnglishText(business[key]));
+              if (bad) {
+                document.getElementById(bad[0])?.focus();
+                return;
+              }
+              const clean = { ...business };
+              for (const [key] of entries) clean[key] = toLatin(business[key]).trim();
+              try {
+                saveBusiness(clean);
+                setBusiness(clean);
+                toast.success("Settings saved");
+              } catch {
+                toast.error("This browser couldn't save. Try a smaller logo.");
+              }
+            }}
+          >
+            {usesSampleDetails(business) && (
+              <div className="rounded-lg border border-orange p-4 text-sm">
+                <p>These are made-up sample details.</p>
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-11 px-0 text-brand-blue underline"
+                  onClick={() =>
+                    setBusiness({
+                      ...business,
+                      ...Object.fromEntries(
+                        [...BUSINESS_FIELDS, ...BANK_FIELDS].map(([key]) => [key, ""]),
+                      ),
+                    })
+                  }
+                >
+                  Clear them and type mine
+                </Button>
+              </div>
+            )}
+
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <span className="block text-sm font-semibold text-navy">Logo</span>
+                {business.logo && (
+                  <img
+                    src={business.logo}
+                    alt="Your logo"
+                    className="max-h-24 max-w-full rounded border p-2"
+                  />
+                )}
+                <label className="flex h-12 cursor-pointer items-center justify-center rounded-md bg-secondary px-4 font-medium text-secondary-foreground focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
+                  {business.logo ? "Change logo" : "Upload logo"}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="sr-only"
+                    onChange={onLogo}
+                  />
+                </label>
+                {business.logo && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-11 w-full"
+                    onClick={() => set("logo", "")}
+                  >
+                    Remove logo
+                  </Button>
+                )}
+              </div>
+              {fields(BUSINESS_FIELDS, business)}
+              <p className="text-sm text-muted-foreground">
+                With a TRN, invoices are titled "Tax Invoice".
+              </p>
+            </div>
+
+            <div className="space-y-4">
+              <h2 className="font-display text-lg font-bold text-navy">Bank details</h2>
+              {fields(BANK_FIELDS, business)}
+            </div>
+
+            <Button type="submit" className="h-14 w-full text-base">
+              Save settings
+            </Button>
+          </form>
+        )}
+      </main>
+    </>
+  );
+}

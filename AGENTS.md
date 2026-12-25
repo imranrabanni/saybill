@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Business data lives in localStorage via `src/lib/storage.ts`, with no login or database: the owner asked for browser-only storage.
+- AI only extracts facts (null when unstated); money and dates are computed in `src/lib/money.ts` and `dates.ts` in integer fils: totals must be exact and nothing guessed.
+- `src/lib/pdf.ts` is the only document layout; on-screen pages and printing render that PDF, so the three cannot drift apart.
+- Saved documents keep a snapshot of business details: later settings changes must not rewrite issued documents.

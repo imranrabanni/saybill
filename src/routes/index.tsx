@@ -1,23 +1,223 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { useMutation } from "@tanstack/react-query";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { ChevronRight, LoaderCircle } from "lucide-react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
+import { AppHeader } from "@/components/app-header";
+import { DraftEditor } from "@/components/draft-editor";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { formatDate, todayIso } from "@/lib/dates";
+import { draftFromExtraction, emptyDraft, type DocKind, type SavedDoc } from "@/lib/document";
+import { extractJobDetails } from "@/lib/extract.functions";
+import { computeTotals, formatAmount } from "@/lib/money";
+import {
+  listDocuments,
+  loadBusiness,
+  loadDraft,
+  saveDocument,
+  storeDraft,
+  usesSampleDetails,
+  type StoredDraft,
+} from "@/lib/storage";
+import { isEnglishText } from "@/lib/text";
+
+const TITLE = "SayBill — Quotes and invoices from plain words";
+const DESCRIPTION =
+  "Describe the job in English, Arabic, Urdu or Hindi and get a clean quote or invoice in AED.";
+
 export const Route = createFileRoute("/")({
-  component: Index,
+  head: () => ({
+    meta: [
+      { title: TITLE },
+      { name: "description", content: DESCRIPTION },
+      { property: "og:title", content: TITLE },
+      { property: "og:description", content: DESCRIPTION },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: Home,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+const EXAMPLE = "Painted two rooms for Sara at Blue Cafe, 500 dirhams each, due in 14 days.";
+
+function Home() {
+  const navigate = useNavigate();
+  const extract = useServerFn(extractJobDetails);
+  // Browser storage is only readable after the page has loaded.
+  const [state, setState] = useState<StoredDraft | null>(null);
+  const [documents, setDocuments] = useState<SavedDoc[]>([]);
+  const [sample, setSample] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [scrollToPreview, setScrollToPreview] = useState(0);
+
+  useEffect(() => {
+    setState(loadDraft());
+    setDocuments(listDocuments());
+    setSample(usesSampleDetails(loadBusiness()));
+  }, []);
+
+  useEffect(() => {
+    if (state) storeDraft(state);
+  }, [state]);
+
+  useEffect(() => {
+    if (scrollToPreview) document.getElementById("preview")?.scrollIntoView();
+  }, [scrollToPreview]);
+
+  const read = useMutation({
+    mutationFn: async (text: string) => {
+      const today = todayIso();
+      const result = await extract({ data: { text, today } });
+      if (!result.ok) throw new Error("Extraction failed");
+      return draftFromExtraction(result.extraction, today);
+    },
+    onMutate: () => setFailed(false),
+    onSuccess: (draft) => {
+      setState((current) => current && { ...current, draft });
+      setScrollToPreview((n) => n + 1);
+    },
+    onError: () => {
+      setFailed(true);
+      // Keep anything already filled in; otherwise open a blank form.
+      setState(
+        (current) => current && { ...current, draft: current.draft ?? emptyDraft(todayIso()) },
+      );
+    },
+  });
+
+  const save = (kind: DocKind) => {
+    if (!state?.draft) return;
+    const business = loadBusiness();
+    const fields = [business.name, business.address, business.phone, business.email, business.trn];
+    if (!business.name.trim() || !fields.every(isEnglishText)) {
+      toast.error("Add your business name, in English, in Business settings first.");
+      return;
+    }
+    try {
+      const saved = saveDocument(kind, state.draft, business);
+      storeDraft({ text: "", draft: null });
+      setState({ text: "", draft: null });
+      toast.success(`Saved as ${saved.number}`);
+      void navigate({ to: "/documents/$id", params: { id: saved.id } });
+    } catch {
+      toast.error("This browser couldn't save it. Its storage may be full or blocked.");
+    }
+  };
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
+    <>
+      <AppHeader />
+      <main className="mx-auto max-w-2xl space-y-8 px-4 py-6">
+        {sample && (
+          <p className="rounded-lg border border-orange p-4 text-sm">
+            You're using made-up sample business and bank details.{" "}
+            <Link to="/settings" className="font-semibold text-brand-blue underline">
+              Add your own
+            </Link>{" "}
+            before sending anything to a client.
+          </p>
+        )}
+
+        <form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (state?.text.trim()) read.mutate(state.text);
+          }}
+        >
+          <h1 className="font-display text-2xl font-bold text-navy">
+            <label htmlFor="job">Describe the job</label>
+          </h1>
+          <Textarea
+            id="job"
+            rows={5}
+            maxLength={4000}
+            dir="auto"
+            disabled={!state}
+            value={state?.text ?? ""}
+            onChange={(event) =>
+              setState((current) => current && { ...current, text: event.target.value })
+            }
+            placeholder={`e.g. ${EXAMPLE}`}
+            className="text-base md:text-base"
+          />
+          <p className="text-sm text-muted-foreground">
+            English, Arabic, Urdu, Hindi or a mix. Your document is written in English.
+          </p>
+          <Button
+            type="submit"
+            className="h-14 w-full text-base"
+            disabled={!state?.text.trim() || read.isPending}
+          >
+            {read.isPending ? (
+              <>
+                <LoaderCircle className="animate-spin" aria-hidden /> Reading your description…
+              </>
+            ) : (
+              "Make preview"
+            )}
+          </Button>
+        </form>
+
+        {failed && (
+          <p role="alert" className="rounded-lg border border-orange bg-orange/5 p-4 text-sm">
+            Sorry, we couldn't read that automatically just now. Your text is still here: fill in the
+            form below by hand, or try again.
+          </p>
+        )}
+
+        {state?.draft && (
+          // Hidden while re-reading so edits can't be overwritten by the new result.
+          <div inert={read.isPending} className={read.isPending ? "opacity-50" : ""}>
+            <DraftEditor
+              draft={state.draft}
+              onChange={(draft) => setState({ ...state, draft })}
+              onSave={save}
+              onDiscard={() => {
+                setFailed(false);
+                setState({ ...state, draft: null });
+              }}
+            />
+          </div>
+        )}
+
+        {documents.length > 0 && (
+          <section aria-labelledby="saved-heading" className="space-y-3">
+            <h2 id="saved-heading" className="font-display text-xl font-bold text-navy">
+              Saved
+            </h2>
+            <ul className="divide-y rounded-lg border">
+              {documents.map((doc) => (
+                <li key={doc.id}>
+                  <Link
+                    to="/documents/$id"
+                    params={{ id: doc.id }}
+                    className="flex min-h-16 items-center gap-3 px-4 py-2 hover:bg-muted"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">{doc.clientName}</span>
+                      <span className="block text-sm text-muted-foreground">
+                        {doc.number} · {formatDate(doc.issueDate)}
+                      </span>
+                    </span>
+                    <span className="shrink-0 font-bold tabular-nums text-navy">
+                      AED{" "}
+                      {formatAmount(
+                        computeTotals(doc.items, doc.vatEnabled, doc.advance).total,
+                      )}
+                    </span>
+                    <ChevronRight className="size-5 shrink-0 text-brand-blue" aria-hidden />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </main>
+    </>
   );
 }
