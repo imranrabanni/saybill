@@ -6,7 +6,7 @@ import { AppHeader } from "@/components/app-header";
 import { Field } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import type { Business } from "@/lib/document";
-import { loadBusiness, saveBusiness, usesSampleDetails } from "@/lib/storage";
+import { loadBusiness, SAMPLE_BUSINESS, saveBusiness, usesSampleDetails } from "@/lib/storage";
 import { ENGLISH_HINT, isEnglishText, toLatin } from "@/lib/text";
 
 export const Route = createFileRoute("/settings")({
@@ -117,10 +117,17 @@ function SettingsPage() {
               }
               const clean = { ...business };
               for (const [key] of entries) clean[key] = toLatin(business[key]).trim();
+              const sampleTrn =
+                clean.trn === SAMPLE_BUSINESS.trn && clean.name !== SAMPLE_BUSINESS.name;
+              if (sampleTrn) clean.trn = "";
               try {
                 saveBusiness(clean);
                 setBusiness(clean);
-                toast.success("Settings saved");
+                toast.success(
+                  sampleTrn
+                    ? "Settings saved. The made-up sample TRN was removed."
+                    : "Settings saved",
+                );
               } catch {
                 toast.error("This browser couldn't save. Try a smaller logo.");
               }

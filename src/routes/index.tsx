@@ -10,7 +10,13 @@ import { DraftEditor } from "@/components/draft-editor";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDate, todayIso } from "@/lib/dates";
-import { draftFromExtraction, emptyDraft, type DocKind, type SavedDoc } from "@/lib/document";
+import {
+  draftFromExtraction,
+  emptyDraft,
+  isBusinessReady,
+  type DocKind,
+  type SavedDoc,
+} from "@/lib/document";
 import { extractJobDetails } from "@/lib/extract.functions";
 import { computeTotals, formatAmount } from "@/lib/money";
 import {
@@ -22,7 +28,6 @@ import {
   usesSampleDetails,
   type StoredDraft,
 } from "@/lib/storage";
-import { isEnglishText } from "@/lib/text";
 
 const TITLE = "SayBill — Quotes and invoices from plain words";
 const DESCRIPTION =
@@ -51,13 +56,16 @@ function Home() {
   const [state, setState] = useState<StoredDraft | null>(null);
   const [documents, setDocuments] = useState<SavedDoc[]>([]);
   const [sample, setSample] = useState(false);
+  const [taxRegistered, setTaxRegistered] = useState(false);
   const [failed, setFailed] = useState(false);
   const [scrollToPreview, setScrollToPreview] = useState(0);
 
   useEffect(() => {
     setState(loadDraft());
     setDocuments(listDocuments());
-    setSample(usesSampleDetails(loadBusiness()));
+    const business = loadBusiness();
+    setSample(usesSampleDetails(business));
+    setTaxRegistered(business.trn.trim() !== "");
   }, []);
 
   useEffect(() => {
@@ -92,9 +100,12 @@ function Home() {
   const save = (kind: DocKind) => {
     if (!state?.draft) return;
     const business = loadBusiness();
-    const fields = [business.name, business.address, business.phone, business.email, business.trn];
-    if (!business.name.trim() || !fields.every(isEnglishText)) {
+    if (!isBusinessReady(business)) {
       toast.error("Add your business name, in English, in Business settings first.");
+      return;
+    }
+    if (kind === "invoice" && business.trn.trim() && !state.draft.vatEnabled) {
+      toast.error("Tax invoices include 5% VAT. Switch VAT on, or save as a Quote.");
       return;
     }
     try {
@@ -175,6 +186,7 @@ function Home() {
           <div inert={read.isPending} className={read.isPending ? "opacity-50" : ""}>
             <DraftEditor
               draft={state.draft}
+              taxRegistered={taxRegistered}
               onChange={(draft) => setState({ ...state, draft })}
               onSave={save}
               onDiscard={() => {

@@ -1,5 +1,15 @@
 // Everything is kept in this browser (localStorage). Only call these in the browser.
-import { formatNumber, type Business, type DocKind, type Draft, type SavedDoc } from "./document";
+import { isIsoDate } from "./dates";
+import {
+  formatNumber,
+  invoiceFromQuote,
+  isTrn,
+  normalizeTrn,
+  type Business,
+  type DocKind,
+  type Draft,
+  type SavedDoc,
+} from "./document";
 
 const KEYS = {
   business: "saybill.business",
@@ -13,7 +23,7 @@ export const SAMPLE_BUSINESS: Business = {
   address: "Office 12, Sample Building\nAl Quoz, Dubai, UAE",
   phone: "+971 50 000 0000",
   email: "hello@desertpalm.example",
-  trn: "",
+  trn: "100000000000003",
   logo: "",
   bankName: "Sample Bank of the Gulf",
   accountTitle: "Desert Palm Services (Sample)",
@@ -23,7 +33,7 @@ export const SAMPLE_BUSINESS: Business = {
 };
 
 export function usesSampleDetails(business: Business): boolean {
-  return (["name", "phone", "accountNumber", "iban"] as const).some(
+  return (["name", "phone", "trn", "accountNumber", "iban"] as const).some(
     (key) => business[key] === SAMPLE_BUSINESS[key],
   );
 }
@@ -99,13 +109,19 @@ export function getDocument(id: string): SavedDoc | null {
   return listDocuments().find((doc) => doc.id === id) ?? null;
 }
 
-export function saveDocument(kind: DocKind, draft: Draft, business: Business): SavedDoc {
+export function saveDocument(
+  kind: DocKind,
+  draft: Draft,
+  business: Business,
+  links: Pick<SavedDoc, "quoteId" | "clientTrn" | "supplyDate"> = {},
+): SavedDoc {
   const data = loadData();
   const sequence = data.counters[kind] + 1;
   const { logo, ...details } = business;
   const logoId = logo ? hash(logo) : "";
   const doc: StoredDoc = {
     ...draft,
+    ...links,
     notes: [],
     id: `${kind}-${sequence}`,
     kind,
@@ -118,4 +134,33 @@ export function saveDocument(kind: DocKind, draft: Draft, business: Business): S
     logos: logo ? { ...data.logos, [logoId]: logo } : data.logos,
   } satisfies Data);
   return expand(doc, { [logoId]: logo });
+}
+
+export function invoiceForQuote(quoteId: string): SavedDoc | null {
+  return listDocuments().find((doc) => doc.quoteId === quoteId) ?? null;
+}
+
+/** Turns a quote into a Tax Invoice. A quote already approved returns its existing invoice. */
+export function approveQuote(
+  quoteId: string,
+  business: Business,
+  today: string,
+  { clientTrn, supplyDate }: { clientTrn: string; supplyDate: string },
+): SavedDoc {
+  const existing = invoiceForQuote(quoteId);
+  if (existing) return existing;
+  const quote = getDocument(quoteId);
+  if (quote?.kind !== "quote") throw new Error("Quote not found");
+  if (!isTrn(business.trn)) throw new Error("A 15-digit business TRN is required");
+
+  return saveDocument(
+    "invoice",
+    invoiceFromQuote(quote, today),
+    { ...business, trn: normalizeTrn(business.trn) },
+    {
+      quoteId,
+      ...(isTrn(clientTrn) ? { clientTrn: normalizeTrn(clientTrn) } : {}),
+      ...(isIsoDate(supplyDate) ? { supplyDate } : {}),
+    },
+  );
 }

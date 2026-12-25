@@ -4,8 +4,15 @@ import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
 
 import { formatDate } from "./dates";
-import { documentTitle, type SavedDoc } from "./document";
-import { computeTotals, formatAmount, lineAmount, normalizeNumber, VAT_PERCENT } from "./money";
+import { documentTitle, printedSupplyDate, type SavedDoc } from "./document";
+import {
+  computeTotals,
+  formatAmount,
+  lineAmount,
+  lineVats,
+  normalizeNumber,
+  VAT_PERCENT,
+} from "./money";
 import { toLatin } from "./text";
 
 type RGB = [number, number, number];
@@ -80,6 +87,8 @@ export function buildPdf(doc: SavedDoc): jsPDF {
   };
   row(isQuote ? "Quote #" : "Invoice #", doc.number);
   row(isQuote ? "Quote Date" : "Inv. Date", formatDate(doc.issueDate));
+  const supplyDate = printedSupplyDate(doc);
+  if (supplyDate) row("Date of Supply", formatDate(supplyDate));
   row("Due Date", formatDate(doc.dueDate));
   row("Amount", `AED ${formatAmount(totals.total)}`, true);
   rightY += 4;
@@ -87,6 +96,7 @@ export function buildPdf(doc: SavedDoc): jsPDF {
   row("Address", doc.clientAddress);
   row("Contact", doc.clientContact);
   row("Email", doc.clientEmail);
+  if (doc.clientTrn) row("Client TRN", doc.clientTrn);
 
   // Service details
   let y = Math.max(leftY, rightY) + 6;
@@ -108,7 +118,25 @@ export function buildPdf(doc: SavedDoc): jsPDF {
     y += Math.max(lines.length, 1) * 4.4 + 0.8;
   }
 
-  // Items table
+  // Items table. Tax invoices also show VAT on every line.
+  const vats =
+    doc.vatEnabled && documentTitle(doc.kind, business) === "TAX INVOICE"
+      ? lineVats(doc.items)
+      : null;
+  const columns: { title: string; width?: number; align: "left" | "center" | "right" }[] = [
+    { title: "Code", width: vats ? 12 : 18, align: "left" },
+    { title: "Description", align: "left" },
+    { title: "Qty", width: vats ? 13 : 17, align: "right" },
+    { title: "Rate", width: vats ? 24 : 28, align: "right" },
+    { title: "Curr.", width: vats ? 12 : 14, align: "center" },
+    { title: "Amount (AED)", width: vats ? 28 : 32, align: "right" },
+    ...(vats
+      ? ([
+          { title: "VAT %", width: 15, align: "right" },
+          { title: "VAT (AED)", width: 23, align: "right" },
+        ] as const)
+      : []),
+  ];
   autoTable(pdf, {
     startY: y + 2,
     margin: { left: M, right: M, top: M, bottom: M },
@@ -117,21 +145,20 @@ export function buildPdf(doc: SavedDoc): jsPDF {
     styles: {
       font: "helvetica",
       fontSize: 9,
-      cellPadding: 2.4,
+      cellPadding: vats ? 2 : 2.4,
       textColor: DARK,
       lineColor: LINE,
       lineWidth: 0.2,
       overflow: "linebreak",
     },
     headStyles: { fillColor: YELLOW, textColor: NAVY, fontStyle: "bold" },
-    columnStyles: {
-      0: { cellWidth: 18 },
-      2: { cellWidth: 17, halign: "right" },
-      3: { cellWidth: 28, halign: "right" },
-      4: { cellWidth: 14, halign: "center" },
-      5: { cellWidth: 32, halign: "right" },
-    },
-    head: [["Code", "Description", "Qty", "Rate", "Curr.", "Amount (AED)"]],
+    columnStyles: Object.fromEntries(
+      columns.map(({ width, align }, i) => [
+        i,
+        { halign: align, ...(width ? { cellWidth: width } : {}) },
+      ]),
+    ),
+    head: [columns.map((column) => column.title)],
     body: doc.items.map((item, index) => [
       toLatin(item.code) || String(index + 1).padStart(2, "0"),
       toLatin(item.description),
@@ -139,12 +166,12 @@ export function buildPdf(doc: SavedDoc): jsPDF {
       formatAmount(lineAmount("1", item.unitPrice) ?? 0),
       "AED",
       formatAmount(lineAmount(item.quantity, item.unitPrice) ?? 0),
+      ...(vats ? [`${VAT_PERCENT}%`, formatAmount(vats[index] ?? 0)] : []),
     ]),
     didParseCell: (data) => {
-      if (data.section !== "head") return;
-      const column = data.column.index;
-      data.cell.styles.halign =
-        column === 4 ? "center" : column === 2 || column === 3 || column === 5 ? "right" : "left";
+      if (data.section === "head") {
+        data.cell.styles.halign = columns[data.column.index]?.align ?? "left";
+      }
     },
   });
   y = (pdf as jsPDF & { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;

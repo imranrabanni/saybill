@@ -1,0 +1,147 @@
+import { Link } from "@tanstack/react-router";
+import { Check } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { Field } from "@/components/field";
+import { Button } from "@/components/ui/button";
+import { formatDate, todayIso } from "@/lib/dates";
+import {
+  invoiceFromQuote,
+  isBusinessReady,
+  isTrn,
+  normalizeTrn,
+  type Business,
+  type SavedDoc,
+} from "@/lib/document";
+import { computeTotals, formatAmount, VAT_PERCENT } from "@/lib/money";
+import { approveQuote, loadBusiness, saveBusiness } from "@/lib/storage";
+
+interface Props {
+  quote: SavedDoc;
+  onApproved: (invoice: SavedDoc) => void;
+}
+
+/** "Approve" button, then the few details to confirm before the Tax Invoice is made. */
+export function ApproveQuote({ quote, onApproved }: Props) {
+  // Business settings are read when the form opens; null means it is closed.
+  const [business, setBusiness] = useState<Business | null>(null);
+  const [businessTrn, setBusinessTrn] = useState("");
+  const [clientTrn, setClientTrn] = useState("");
+  const [supplyDate, setSupplyDate] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+
+  if (!business) {
+    return (
+      <Button
+        className="print-hidden h-14 w-full text-base"
+        onClick={() => setBusiness(loadBusiness())}
+      >
+        <Check aria-hidden /> Approve
+      </Button>
+    );
+  }
+
+  const needsTrn = !isTrn(business.trn);
+  const trn = needsTrn ? businessTrn : business.trn;
+  const businessTrnError =
+    submitted && needsTrn && !isTrn(businessTrn) ? "Enter your 15-digit TRN." : undefined;
+  const clientTrnError =
+    submitted && clientTrn.trim() && !isTrn(clientTrn)
+      ? "A TRN has 15 digits. Check it or leave it blank."
+      : undefined;
+
+  const today = todayIso();
+  const invoice = invoiceFromQuote(quote, today);
+  const total = (vatEnabled: boolean) =>
+    formatAmount(computeTotals(quote.items, vatEnabled, quote.advance).total);
+
+  const create = () => {
+    setSubmitted(true);
+    if (!isTrn(trn) || (clientTrn.trim() && !isTrn(clientTrn))) return;
+    // Settings may have changed in another tab since the form opened.
+    const latest = loadBusiness();
+    const details = needsTrn ? { ...latest, trn: normalizeTrn(businessTrn) } : latest;
+    if (!isBusinessReady(details) || !isTrn(details.trn)) {
+      toast.error("Check your business name and TRN in Business settings first.");
+      return;
+    }
+    try {
+      if (needsTrn) saveBusiness(details);
+      onApproved(approveQuote(quote.id, details, today, { clientTrn, supplyDate }));
+    } catch {
+      toast.error("This browser couldn't save it. Its storage may be full or blocked.");
+    }
+  };
+
+  return (
+    <form
+      className="print-hidden space-y-4 rounded-lg border p-4"
+      aria-labelledby="approve-heading"
+      onSubmit={(event) => {
+        event.preventDefault();
+        create();
+      }}
+    >
+      <h2 id="approve-heading" className="font-display text-lg font-bold text-navy">
+        Approve {quote.number}
+      </h2>
+      <p className="text-sm">
+        This creates a Tax Invoice dated {formatDate(today)}
+        {invoice.dueDate ? `, due ${formatDate(invoice.dueDate)}` : ""}, for{" "}
+        <strong>AED {total(true)}</strong>.
+      </p>
+      {!quote.vatEnabled && (
+        <p className="rounded-md border border-orange bg-orange/5 p-3 text-sm font-medium">
+          This quote has no VAT. A Tax Invoice adds {VAT_PERCENT}% VAT, so the total changes from
+          AED {total(false)} to AED {total(true)}.
+        </p>
+      )}
+      {needsTrn && (
+        <Field
+          id="businessTrn"
+          label="Your business TRN (required, 15 digits)"
+          inputMode="numeric"
+          value={businessTrn}
+          error={businessTrnError}
+          onChange={setBusinessTrn}
+        />
+      )}
+      <Field
+        id="clientTrn"
+        label="Client TRN (optional)"
+        inputMode="numeric"
+        value={clientTrn}
+        error={clientTrnError}
+        onChange={setClientTrn}
+      />
+      <Field
+        id="supplyDate"
+        label="Date of supply (optional)"
+        type="date"
+        value={supplyDate}
+        onChange={setSupplyDate}
+      />
+      {!isBusinessReady(business) && (
+        <p className="text-sm font-medium">
+          Add your business name, in English, in{" "}
+          <Link to="/settings" className="text-brand-blue underline">
+            Business settings
+          </Link>{" "}
+          first.
+        </p>
+      )}
+      <Button type="submit" className="h-14 w-full text-base">
+        Create Tax Invoice
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        className="h-12 w-full"
+        onClick={() => setBusiness(null)}
+      >
+        Cancel
+      </Button>
+    </form>
+  );
+}

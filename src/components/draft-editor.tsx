@@ -4,10 +4,12 @@ import { Field } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { emptyItem, findIssues, type DocKind, type Draft, type DraftItem } from "@/lib/document";
-import { computeTotals, formatAmount, lineAmount, VAT_PERCENT } from "@/lib/money";
+import { computeTotals, formatAmount, lineAmount, lineVats, VAT_PERCENT } from "@/lib/money";
 
 interface Props {
   draft: Draft;
+  /** The business has a TRN, so its invoices are tax invoices. */
+  taxRegistered: boolean;
   onChange: (draft: Draft) => void;
   onSave: (kind: DocKind) => void;
   onDiscard: () => void;
@@ -19,9 +21,10 @@ function focusField(id: string) {
   element?.focus({ preventScroll: true });
 }
 
-export function DraftEditor({ draft, onChange, onSave, onDiscard }: Props) {
+export function DraftEditor({ draft, taxRegistered, onChange, onSave, onDiscard }: Props) {
   const issues = findIssues(draft);
   const totals = computeTotals(draft.items, draft.vatEnabled, draft.advance);
+  const vats = taxRegistered && draft.vatEnabled ? lineVats(draft.items) : null;
   const errorFor = (field: string) => issues.find((issue) => issue.field === field)?.message;
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
@@ -161,9 +164,16 @@ export function DraftEditor({ draft, onChange, onSave, onDiscard }: Props) {
                 >
                   <Trash2 aria-hidden /> Remove
                 </Button>
-                <p className="font-bold tabular-nums text-navy">
-                  {amount === null ? "AED —" : `AED ${formatAmount(amount)}`}
-                </p>
+                <div className="text-right tabular-nums">
+                  <p className="font-bold text-navy">
+                    {amount === null ? "AED —" : `AED ${formatAmount(amount)}`}
+                  </p>
+                  {vats && amount !== null && (
+                    <p className="text-sm text-muted-foreground">
+                      VAT {VAT_PERCENT}%: AED {formatAmount(vats[index] ?? 0)}
+                    </p>
+                  )}
+                </div>
               </div>
             </fieldset>
           );
@@ -186,6 +196,11 @@ export function DraftEditor({ draft, onChange, onSave, onDiscard }: Props) {
             onCheckedChange={(checked) => set("vatEnabled", checked)}
           />
         </label>
+        {taxRegistered && !draft.vatEnabled && (
+          <p className="text-sm font-medium">
+            Tax invoices include {VAT_PERCENT}% VAT. Switch it on to save this as an invoice.
+          </p>
+        )}
         <Field label="Advance already paid (optional)" inputMode="decimal" {...field("advance")} />
         <dl className="space-y-2 rounded-lg border p-4 tabular-nums" data-testid="totals">
           <Row label="Subtotal" value={formatAmount(totals.subtotal)} />

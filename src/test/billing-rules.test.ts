@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { documentTitle, draftFromExtraction, findIssues } from "@/lib/document";
+import { documentTitle, draftFromExtraction, findIssues, printedSupplyDate } from "@/lib/document";
 import type { Extraction } from "@/lib/extraction";
-import { computeTotals, formatAmount } from "@/lib/money";
-import { SAMPLE_BUSINESS, saveDocument } from "@/lib/storage";
+import { computeTotals, formatAmount, lineVats } from "@/lib/money";
+import { approveQuote, listDocuments, SAMPLE_BUSINESS, saveDocument } from "@/lib/storage";
 
 // "Painted two rooms for Sara at Blue Cafe, 500 dirhams each, due in 14 days."
 const found: Extraction = {
@@ -72,5 +72,67 @@ describe("billing rules", () => {
       (kind) => saveDocument(kind, draft, SAMPLE_BUSINESS).number,
     );
     expect(numbers).toEqual(["Q-001", "INV-001", "INV-002", "Q-002"]);
+  });
+});
+
+describe("approving a quote", () => {
+  beforeEach(() => localStorage.clear());
+
+  const none = { clientTrn: "", supplyDate: "" };
+
+  it("makes a tax invoice with the next INV number, today's date and the same details", () => {
+    saveDocument("invoice", draft, SAMPLE_BUSINESS);
+    const quote = saveDocument("quote", draft, SAMPLE_BUSINESS);
+    const invoice = approveQuote(quote.id, SAMPLE_BUSINESS, "2027-01-20", none);
+
+    expect(invoice.number).toBe("INV-002");
+    expect(invoice.quoteId).toBe(quote.id);
+    expect(invoice.issueDate).toBe("2027-01-20");
+    expect(invoice.dueDate).toBe("2027-02-03"); // still 14 days to pay
+    expect(invoice.clientName).toBe("Blue Cafe");
+    expect(invoice.items).toEqual(quote.items);
+    expect(documentTitle(invoice.kind, invoice.business)).toBe("TAX INVOICE");
+  });
+
+  it("converts a quote only once", () => {
+    const quote = saveDocument("quote", draft, SAMPLE_BUSINESS);
+    const first = approveQuote(quote.id, SAMPLE_BUSINESS, "2027-01-20", none);
+    const again = approveQuote(quote.id, SAMPLE_BUSINESS, "2027-01-21", none);
+
+    expect(again.id).toBe(first.id);
+    expect(listDocuments().filter((doc) => doc.kind === "invoice")).toHaveLength(1);
+  });
+
+  it("requires a 15-digit business TRN", () => {
+    const quote = saveDocument("quote", draft, SAMPLE_BUSINESS);
+    for (const trn of ["", "12345"]) {
+      expect(() =>
+        approveQuote(quote.id, { ...SAMPLE_BUSINESS, trn }, "2027-01-20", none),
+      ).toThrow();
+    }
+    expect(SAMPLE_BUSINESS.trn).toMatch(/^\d{15}$/);
+  });
+
+  it("includes 5% VAT even when the quote had none", () => {
+    const quote = saveDocument("quote", { ...draft, vatEnabled: false }, SAMPLE_BUSINESS);
+    const invoice = approveQuote(quote.id, SAMPLE_BUSINESS, "2027-01-20", none);
+
+    expect(computeTotals(invoice.items, invoice.vatEnabled, invoice.advance).total).toBe(105000);
+  });
+
+  it("prints the date of supply only when it differs from the issue date", () => {
+    expect(printedSupplyDate({ issueDate: "2027-01-20", supplyDate: "2027-01-20" })).toBe("");
+    expect(printedSupplyDate({ issueDate: "2027-01-20", supplyDate: "2027-01-15" })).toBe(
+      "2027-01-15",
+    );
+  });
+
+  it("shows line VAT that adds up to the VAT total", () => {
+    const tenFils = { quantity: "1", unitPrice: "0.10" };
+    const vats = lineVats([tenFils, tenFils, tenFils]);
+
+    expect(vats.reduce((sum, vat) => sum + vat, 0)).toBe(
+      computeTotals([tenFils, tenFils, tenFils], true, "").vat,
+    );
   });
 });

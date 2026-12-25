@@ -1,4 +1,4 @@
-import { addDays, isIsoDate } from "./dates";
+import { addDays, daysBetween, isIsoDate } from "./dates";
 import type { Extraction } from "./extraction";
 import { computeTotals, normalizeNumber, parseAmount, parseQuantity } from "./money";
 import { ENGLISH_HINT, isEnglishText, toLatin } from "./text";
@@ -49,6 +49,10 @@ export interface SavedDoc extends Draft {
   number: string;
   /** Business details as they were when saved, so later changes don't rewrite old documents. */
   business: Business;
+  /** Set on a Tax Invoice made by approving a quote. */
+  quoteId?: string;
+  clientTrn?: string;
+  supplyDate?: string;
 }
 
 export function emptyItem(): DraftItem {
@@ -182,9 +186,49 @@ export function findIssues(draft: Draft): Issue[] {
   return issues;
 }
 
-export function documentTitle(kind: DocKind, business: Pick<Business, "trn">): string {
+export function documentTitle(
+  kind: DocKind,
+  business: Pick<Business, "trn">,
+): "QUOTE" | "INVOICE" | "TAX INVOICE" {
   if (kind === "quote") return "QUOTE";
   return business.trn.trim() ? "TAX INVOICE" : "INVOICE";
+}
+
+/** A UAE TRN is 15 digits; spaces and dashes are ignored. */
+export const normalizeTrn = (input: string) => normalizeNumber(input).replace(/-/g, "");
+export const isTrn = (input: string) => /^\d{15}$/.test(normalizeTrn(input));
+
+/** The date of supply is printed only when it differs from the issue date. */
+export function printedSupplyDate(doc: Pick<SavedDoc, "issueDate" | "supplyDate">): string {
+  return doc.supplyDate && doc.supplyDate !== doc.issueDate ? doc.supplyDate : "";
+}
+
+/** The business name is required and, like all printed text, must be in English. */
+export function isBusinessReady(business: Business): boolean {
+  const printed = Object.entries(business).filter(([key]) => key !== "logo");
+  return business.name.trim() !== "" && printed.every(([, value]) => isEnglishText(value));
+}
+
+/**
+ * A quote as a tax invoice issued today: same client, items and advance, always with VAT.
+ * The quote's number of days to pay now counts from today.
+ */
+export function invoiceFromQuote(quote: Draft, today: string): Draft {
+  const days = isIsoDate(quote.dueDate) ? daysBetween(quote.issueDate, quote.dueDate) : -1;
+  return {
+    clientName: quote.clientName,
+    clientAddress: quote.clientAddress,
+    clientContact: quote.clientContact,
+    clientEmail: quote.clientEmail,
+    reference: quote.reference,
+    scope: quote.scope,
+    issueDate: today,
+    dueDate: days >= 0 ? addDays(today, days) : "",
+    items: quote.items.map((item) => ({ ...item })),
+    vatEnabled: true,
+    advance: quote.advance,
+    notes: [],
+  };
 }
 
 /** Q-001, INV-001. Numbers are never reused. */

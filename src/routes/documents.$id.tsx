@@ -1,11 +1,14 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
 import { AppHeader } from "@/components/app-header";
+import { ApproveQuote } from "@/components/approve-quote";
 import { PdfDocument } from "@/components/pdf-document";
+import { formatDate } from "@/lib/dates";
 import { documentTitle, type SavedDoc } from "@/lib/document";
-import { getDocument } from "@/lib/storage";
+import { getDocument, invoiceForQuote } from "@/lib/storage";
 
 export const Route = createFileRoute("/documents/$id")({
   head: () => ({
@@ -22,12 +25,32 @@ export const Route = createFileRoute("/documents/$id")({
   component: DocumentPage,
 });
 
+const HEADINGS = { QUOTE: "Quote", INVOICE: "Invoice", "TAX INVOICE": "Tax Invoice" } as const;
+
 function DocumentPage() {
   const { id } = Route.useParams();
+  // The key starts each document fresh when moving between a quote and its invoice.
+  return <DocumentView key={id} id={id} />;
+}
+
+function DocumentView({ id }: { id: string }) {
+  const navigate = useNavigate();
   // undefined while loading, null when this browser doesn't have it
   const [doc, setDoc] = useState<SavedDoc | null | undefined>(undefined);
+  // A quote's invoice, or an invoice's quote
+  const [linked, setLinked] = useState<SavedDoc | null>(null);
 
-  useEffect(() => setDoc(getDocument(id)), [id]);
+  useEffect(() => {
+    const found = getDocument(id);
+    setDoc(found);
+    if (found?.kind === "quote") setLinked(invoiceForQuote(found.id));
+    else setLinked(found?.quoteId ? getDocument(found.quoteId) : null);
+  }, [id]);
+
+  const openInvoice = (invoice: SavedDoc) => {
+    toast.success(`Tax Invoice ${invoice.number} created`);
+    void navigate({ to: "/documents/$id", params: { id: invoice.id } });
+  };
 
   return (
     <>
@@ -43,11 +66,30 @@ function DocumentPage() {
         {doc && (
           <>
             <h1 className="print-hidden font-display text-2xl font-bold text-navy">
-              {documentTitle(doc.kind, doc.business) === "QUOTE" ? "Quote" : "Invoice"} {doc.number}
+              {HEADINGS[documentTitle(doc.kind, doc.business)]} {doc.number}
               <span className="block font-sans text-base font-medium text-muted-foreground">
                 {doc.clientName}
               </span>
             </h1>
+            {linked && (
+              <p className="print-hidden rounded-lg border border-orange bg-orange/5 px-4 py-1 text-sm font-medium">
+                {doc.kind === "quote" && (
+                  <span className="block pt-2">Approved on {formatDate(linked.issueDate)}.</span>
+                )}
+                <Link
+                  to="/documents/$id"
+                  params={{ id: linked.id }}
+                  className="flex min-h-11 items-center font-semibold text-brand-blue underline underline-offset-4"
+                >
+                  {doc.kind === "quote"
+                    ? `View Tax Invoice ${linked.number}`
+                    : `From quote ${linked.number}`}
+                </Link>
+              </p>
+            )}
+            {doc.kind === "quote" && !linked && (
+              <ApproveQuote quote={doc} onApproved={openInvoice} />
+            )}
             <PdfDocument doc={doc} />
           </>
         )}

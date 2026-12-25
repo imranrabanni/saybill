@@ -37,6 +37,27 @@ export function lineAmount(quantity: string, unitPrice: string): number | null {
   return Number((BigInt(q) * BigInt(p) + 500n) / 1000n);
 }
 
+const vatOf = (fils: number) => Math.floor((fils * VAT_PERCENT + 50) / 100);
+
+/**
+ * VAT for each line, in fils. Rounding leftovers go to the lines that lost the most,
+ * so the lines always add up to the VAT total.
+ */
+export function lineVats(items: { quantity: string; unitPrice: string }[]): number[] {
+  const amounts = items.map((item) => lineAmount(item.quantity, item.unitPrice) ?? 0);
+  const vats = amounts.map((amount) => Math.floor((amount * VAT_PERCENT) / 100));
+  const total = vatOf(amounts.reduce((sum, amount) => sum + amount, 0));
+  const leftover = total - vats.reduce((sum, vat) => sum + vat, 0);
+  amounts
+    .map((amount, index) => ({ index, lost: (amount * VAT_PERCENT) % 100 }))
+    .sort((a, b) => b.lost - a.lost || a.index - b.index)
+    .slice(0, leftover)
+    .forEach(({ index }) => {
+      vats[index] = (vats[index] ?? 0) + 1;
+    });
+  return vats;
+}
+
 export interface Totals {
   subtotal: number;
   vat: number;
@@ -53,7 +74,7 @@ export function computeTotals(
     (sum, item) => sum + (lineAmount(item.quantity, item.unitPrice) ?? 0),
     0,
   );
-  const vat = vatEnabled ? Math.floor((subtotal * VAT_PERCENT + 50) / 100) : 0;
+  const vat = vatEnabled ? vatOf(subtotal) : 0;
   const advanceFils = parseAmount(advance) ?? 0;
   return { subtotal, vat, advance: advanceFils, total: subtotal + vat - advanceFils };
 }
