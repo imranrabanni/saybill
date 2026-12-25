@@ -42,6 +42,43 @@ const ANSWERS = [
     answer:
       "Open an issued invoice and tap Credit note. Choose Full or Partial, add a reason, and for a partial note choose lines by quantity or amount. Credit notes reduce what is owed, can never take the invoice below zero, and cannot be changed or deleted once created.",
   },
+  {
+    question: "Can I change an issued invoice?",
+    answer: "No. Use a credit note or an additional invoice.",
+  },
+  {
+    question: "Can I delete a quote?",
+    answer: "Only before it is approved.",
+  },
+  {
+    question: "How does a quote become an invoice?",
+    answer:
+      "Approve it and it becomes a draft Tax Invoice. Your business needs a valid 15-digit TRN.",
+  },
+  {
+    question: "Can prices include VAT?",
+    answer:
+      "Yes. With VAT switched on, choose VAT inclusive or VAT exclusive on each line.",
+  },
+  {
+    question: "Which languages can I use?",
+    answer:
+      "English, Arabic, Urdu, Hindi and other languages, including a mix. The preview, document and PDF always come out in English.",
+  },
+  {
+    question: "How do I send an invoice?",
+    answer:
+      "Choose Send by email or Copy link, or download the PDF. For a draft, Send by email or Copy link asks you to confirm issuing it first; downloading the PDF does not.",
+  },
+  {
+    question: "Who can see my records?",
+    answer:
+      "Only your account can see your saved records. Anyone with a link you share can view that document until you switch the link off.",
+  },
+  {
+    question: "Is SayBill an approved e-invoicing system?",
+    answer: "No.",
+  },
 ] as const;
 
 function HelpPage() {
@@ -83,10 +120,12 @@ function HelpPage() {
           Quick answers
         </h2>
         {ANSWERS.map(({ question, answer }) => (
-          <article key={question} className="space-y-2 rounded-lg border p-4">
-            <h3 className="font-semibold text-navy dark:text-foreground">{question}</h3>
-            <p className="text-sm leading-6 text-muted-foreground">{answer}</p>
-          </article>
+          <details key={question} className="rounded-lg border">
+            <summary className="cursor-pointer p-4 font-semibold text-navy dark:text-foreground">
+              {question}
+            </summary>
+            <p className="px-4 pb-4 text-sm leading-6 text-muted-foreground">{answer}</p>
+          </details>
         ))}
       </section>
     </main>
