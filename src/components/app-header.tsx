@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { FileText, House, ReceiptText, Settings } from "lucide-react";
+import { CircleHelp, FileText, House, ReceiptText, Settings } from "lucide-react";
 
 import { useAccount } from "@/components/account";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,6 +11,7 @@ const MENU = [
   { to: "/quotes", label: "Quotes", icon: FileText },
   { to: "/invoices", label: "Invoices", icon: ReceiptText },
   { to: "/settings", label: "Settings", icon: Settings },
+  { to: "/help", label: "Help", icon: CircleHelp },
 ] as const;
 
 const ACCOUNT_BUTTON =
@@ -48,6 +49,11 @@ export function AppHeader() {
               Log out
             </button>
           )}
+          {userId === null && pathname === "/auth" && (
+            <Link to="/help" className={ACCOUNT_BUTTON}>
+              Help
+            </Link>
+          )}
           {userId === null && pathname !== "/auth" && (
             <Link to="/auth" className={ACCOUNT_BUTTON}>
               Log in
@@ -55,7 +61,7 @@ export function AppHeader() {
           )}
         </div>
         {userId && (
-          <nav aria-label="Menu" className="grid grid-cols-4 gap-1">
+          <nav aria-label="Menu" className="grid grid-cols-5 gap-1">
           {MENU.map(({ to, label, icon: Icon }) => (
             <Link
               key={to}

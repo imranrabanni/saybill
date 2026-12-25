@@ -1,0 +1,85 @@
+import { createFileRoute } from "@tanstack/react-router";
+
+import { Button } from "@/components/ui/button";
+
+const TITLE = "Help — SayBill";
+const DESCRIPTION = "Quick answers and support for SayBill quotes and invoices.";
+const SUPPORT_EMAIL = "saybillsupport@gmail.com";
+
+export const Route = createFileRoute("/help")({
+  head: () => ({
+    meta: [
+      { title: TITLE },
+      { name: "description", content: DESCRIPTION },
+      { property: "og:title", content: TITLE },
+      { property: "og:description", content: DESCRIPTION },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: HelpPage,
+});
+
+const ANSWERS = [
+  {
+    question: "How do I reset my password?",
+    answer:
+      'On the login screen, tap "Forgot password?", enter your email and tap "Email me a reset link". If there is an account for that email, open the link in the email to set a new password.',
+  },
+  {
+    question: "What if Speak is not working?",
+    answer:
+      "Allow microphone access when your browser asks. If it is blocked, allow it in your browser settings and try again. If Speak still does not work, you can type the job in the box instead.",
+  },
+  {
+    question: "What is the daily AI limit?",
+    answer:
+      "Each account can make 30 AI requests per day, including descriptions, voice, photos, reminders and Ask your invoices. AI help returns after midnight UAE time; you can still type and save documents by hand.",
+  },
+  {
+    question: "How do credit notes work?",
+    answer:
+      "Open an issued invoice and tap Credit note. Choose Full or Partial, add a reason, and for a partial note choose lines by quantity or amount. Credit notes reduce what is owed, can never take the invoice below zero, and cannot be changed or deleted once created.",
+  },
+] as const;
+
+function HelpPage() {
+  return (
+    <main className="mx-auto max-w-2xl space-y-6 px-4 py-6">
+      <header className="space-y-1">
+        <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">Help</h1>
+        <p className="text-sm text-muted-foreground">Quick answers and support for SayBill.</p>
+      </header>
+
+      <section aria-labelledby="contact-support" className="space-y-4 rounded-lg border p-4">
+        <h2 id="contact-support" className="font-display text-xl font-bold text-navy dark:text-foreground">
+          Contact support
+        </h2>
+        <Button asChild className="h-14 w-full text-base sm:w-auto sm:px-6">
+          <a href={`mailto:${SUPPORT_EMAIL}?subject=SayBill%20support`}>Contact support</a>
+        </Button>
+        <p className="text-sm">
+          Email:{" "}
+          <a
+            href={`mailto:${SUPPORT_EMAIL}?subject=SayBill%20support`}
+            className="font-semibold break-all text-brand-blue underline underline-offset-4"
+          >
+            {SUPPORT_EMAIL}
+          </a>
+        </p>
+      </section>
+
+      <section aria-labelledby="quick-answers" className="space-y-3">
+        <h2 id="quick-answers" className="font-display text-xl font-bold text-navy dark:text-foreground">
+          Quick answers
+        </h2>
+        {ANSWERS.map(({ question, answer }) => (
+          <article key={question} className="space-y-2 rounded-lg border p-4">
+            <h3 className="font-semibold text-navy dark:text-foreground">{question}</h3>
+            <p className="text-sm leading-6 text-muted-foreground">{answer}</p>
+          </article>
+        ))}
+      </section>
+    </main>
+  );
+}
