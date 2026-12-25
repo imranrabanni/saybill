@@ -2,14 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import { emptyDraft, findIssues, type DocKind, type SavedDoc } from "@/lib/document";
 import { smartCheck } from "@/lib/smart-check";
-import { SAMPLE_BUSINESS } from "@/lib/storage";
+
+import { TEST_BUSINESS } from "./account";
 
 const draft = (price: string, clientName = "Blue Cafe") => ({
   ...emptyDraft("2026-12-25"), clientName, vatEnabled: false,
   items: [{ id: "a", code: "", description: "Painting", quantity: "1", unitPrice: price }],
 });
 const doc = (id: string, price: string, kind: DocKind = "invoice", client = "Blue Cafe"): SavedDoc => ({
-  ...draft(price, client), id, number: id, kind, business: SAMPLE_BUSINESS,
+  ...draft(price, client), id, number: id, kind, business: TEST_BUSINESS,
 });
 
 describe("Smart check", () => {
@@ -52,13 +53,6 @@ describe("Smart check", () => {
   it("compares computed totals including inclusive VAT and advances", () => {
     const current = { ...draft("105"), vatEnabled: true, advance: "5", items: [{ ...draft("105").items[0]!, vatInclusive: true }] };
     expect(smartCheck("invoice", current, [doc("INV-001", "100")])[0]?.kind).toBe("duplicate");
-  });
-
-  it("ignores sample documents and their conversions once any owner document exists", () => {
-    const sample = doc("sample-invoice", "100");
-    const converted = { ...doc("INV-002", "100"), quoteId: "sample-quote" };
-    expect(smartCheck("invoice", draft("100"), [sample])[0]?.kind).toBe("duplicate");
-    expect(smartCheck("invoice", draft("100"), [sample, converted, doc("Q-001", "50", "quote", "Other Client")])).toEqual([]);
   });
 
   it("leaves missing client and price handling to the existing required-field checks", () => {

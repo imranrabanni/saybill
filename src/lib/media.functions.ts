@@ -1,5 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
 import { isAcceptablePhoto, isAcceptableRecording } from "./media-input";
 import { readPhotoText, transcribeRecording } from "./media.server";
 
@@ -19,6 +21,7 @@ async function asText(read: Promise<string>) {
 }
 
 export const transcribeJob = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((data) => {
     if (!(data instanceof FormData)) throw new Error("Expected a file");
     return data;
@@ -28,6 +31,7 @@ export const transcribeJob = createServerFn({ method: "POST" })
   );
 
 export const readJobPhoto = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((data) => {
     if (!(data instanceof FormData)) throw new Error("Expected a file");
     return data;

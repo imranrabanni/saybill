@@ -1,7 +1,7 @@
-// Guests: everything is kept in this browser (localStorage). Signed in: the account's records are
-// loaded before the page shows, read from memory, and written to the database (account-data.ts).
+// The signed-in account's records are loaded before the page shows, read from memory, and written
+// to the database (account-data.ts). Only the unsaved draft is kept in this browser.
 // Only call these in the browser.
-import { addDays, isIsoDate, todayIso } from "./dates";
+import { isIsoDate } from "./dates";
 import {
   formatNumber,
   invoiceFromQuote,
@@ -14,12 +14,7 @@ import {
   type SavedDoc,
 } from "./document";
 
-const KEYS = {
-  business: "saybill.business",
-  data: "saybill.data",
-  draft: "saybill.draft",
-  links: "saybill.links",
-};
+const DRAFT_KEY = "saybill.draft";
 
 type Slot = "business" | "data" | "links";
 
@@ -41,7 +36,7 @@ let account: Account | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 let writes: Promise<void>[] = [];
 
-/** null means guest: read and write this browser. */
+/** null means nobody is signed in: there are no records to read or write. */
 export function setAccount(next: Account | null) {
   account = next;
   writes = [];
@@ -49,7 +44,12 @@ export function setAccount(next: Account | null) {
 
 export const accountId = () => account?.userId ?? null;
 
-/** Resolves once everything written so far is really saved (at once for guests). */
+function signedIn(): Account {
+  if (!account) throw new Error("Not signed in");
+  return account;
+}
+
+/** Resolves once everything written so far is really saved. */
 export async function committed(): Promise<void> {
   const current = writes;
   writes = [];
@@ -57,11 +57,9 @@ export async function committed(): Promise<void> {
 }
 
 export const saveFailedMessage = () =>
-  account
-    ? "That couldn't be saved to your account. Check your connection and try again."
-    : "This browser couldn't save it. Its storage may be full or blocked.";
+  "That couldn't be saved to your account. Check your connection and try again.";
 
-/** A new account starts blank: the made-up sample details are for guests only. */
+/** What a new account starts with. */
 const BLANK_BUSINESS: Business = {
   name: "",
   address: "",
@@ -76,48 +74,9 @@ const BLANK_BUSINESS: Business = {
   swift: "",
 };
 
-/** Made-up details, shown until the owner enters their own. */
-export const SAMPLE_BUSINESS: Business = {
-  name: "Desert Palm Services (Sample)",
-  address: "Office 12, Sample Building\nAl Quoz, Dubai, UAE",
-  phone: "+971 50 000 0000",
-  email: "hello@desertpalm.example",
-  trn: "100000000000003",
-  logo: "",
-  bankName: "Sample Bank of the Gulf",
-  accountTitle: "Desert Palm Services (Sample)",
-  accountNumber: "0000123456789",
-  iban: "AE00 0000 0000 0000 0000 000",
-  swift: "SAMPAEXX",
-};
-
-export function usesSampleDetails(business: Business): boolean {
-  return (["name", "phone", "trn", "accountNumber", "iban"] as const).some(
-    (key) => business[key] === SAMPLE_BUSINESS[key],
-  );
-}
-
-function readLocal<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function read<T>(slot: Slot, fallback: T): T {
-  if (account) return account.records[slot] as T;
-  return readLocal(KEYS[slot], fallback);
-}
-
-/** Throws when the browser refuses to store (full or blocked). Account writes: see committed(). */
+/** Throws when signed out. Whether the database took the change: see committed(). */
 function write(slot: Slot, value: unknown) {
-  const owner = account;
-  if (!owner) {
-    localStorage.setItem(KEYS[slot], JSON.stringify(value));
-    return;
-  }
+  const owner = signedIn();
   const previous = owner.records;
   const next = { ...previous, [slot]: value } as AccountRecords;
   owner.records = next;
@@ -133,9 +92,7 @@ function write(slot: Slot, value: unknown) {
 }
 
 export function loadBusiness(): Business {
-  if (account) return { ...BLANK_BUSINESS, ...account.records.business };
-  addSampleDocuments();
-  return { ...SAMPLE_BUSINESS, ...read<Partial<Business>>("business", {}) };
+  return { ...BLANK_BUSINESS, ...signedIn().records.business };
 }
 
 export const saveBusiness = (business: Business) => write("business", business);
@@ -146,11 +103,21 @@ export interface StoredDraft {
 }
 
 // Unsaved work stays in this browser, kept apart for each account.
-const draftKey = () => (account ? `${KEYS.draft}.${account.userId}` : KEYS.draft);
+const draftKey = () => `${DRAFT_KEY}.${signedIn().userId}`;
 
-export const loadDraft = () => readLocal<StoredDraft>(draftKey(), { text: "", draft: null });
+export function loadDraft(): StoredDraft {
+  const empty: StoredDraft = { text: "", draft: null };
+  try {
+    const raw = localStorage.getItem(draftKey());
+    return raw ? (JSON.parse(raw) as StoredDraft) : empty;
+  } catch {
+    return empty;
+  }
+}
 
-export const clearDraft = () => localStorage.removeItem(draftKey());
+export function clearDraft() {
+  if (account) localStorage.removeItem(draftKey());
+}
 
 export function storeDraft(value: StoredDraft) {
   try {
@@ -171,34 +138,7 @@ export interface Data {
   logos: Record<string, string>;
 }
 
-function loadData(): Data {
-  const data = read<Data>("data", {
-    counters: { quote: 0, invoice: 0 },
-    documents: [],
-    logos: {},
-  });
-  let changed = false;
-  const documents = data.documents.map((doc) => {
-    // Rename only the original samples; never renumber an owner's document.
-    const number =
-      doc.id === "sample-invoice" && doc.number === "INV-000"
-        ? "SAMPLE-INV"
-        : doc.id === "sample-quote" && doc.number === "Q-000"
-          ? "SAMPLE-Q"
-          : null;
-    if (!number) return doc;
-    changed = true;
-    return { ...doc, number };
-  });
-  if (!changed) return data;
-  const migrated = { ...data, documents };
-  try {
-    write("data", migrated);
-  } catch {
-    // The in-memory copy is still usable if browser storage is unavailable.
-  }
-  return migrated;
-}
+const loadData = (): Data => signedIn().records.data;
 
 function hash(value: string): string {
   let h = 2166136261;
@@ -211,72 +151,8 @@ function expand(doc: StoredDoc, logos: Data["logos"]): SavedDoc {
   return { ...doc, business: { ...business, logo: logos[logoId] ?? "" } };
 }
 
-/** Made-up documents. Their labels do not consume the owner's document numbers. */
-function sampleDocuments(today: string): StoredDoc[] {
-  const { logo: _logo, ...business } = SAMPLE_BUSINESS;
-  const shared = {
-    clientAddress: "",
-    reference: "",
-    scope: "",
-    vatEnabled: true,
-    advance: "",
-    notes: [],
-    business: { ...business, logoId: "" },
-  };
-  const item = (description: string, quantity: string, unitPrice: string) => ({
-    id: "sample-item",
-    code: "",
-    description,
-    quantity,
-    unitPrice,
-  });
-  return [
-    {
-      ...shared,
-      id: "sample-invoice",
-      kind: "invoice",
-      number: "SAMPLE-INV",
-      clientName: "Palm Grove Cafe (Sample)",
-      clientContact: "Sara",
-      clientEmail: "accounts@palmgrove.example",
-      issueDate: addDays(today, -30),
-      dueDate: addDays(today, -16),
-      items: [item("Room painting", "2", "500")],
-    },
-    {
-      ...shared,
-      id: "sample-quote",
-      kind: "quote",
-      number: "SAMPLE-Q",
-      clientName: "Marina Dental Clinic (Sample)",
-      clientContact: "",
-      clientEmail: "",
-      issueDate: today,
-      dueDate: addDays(today, 14),
-      items: [item("AC servicing", "3", "250")],
-    },
-  ];
-}
-
-/** On a first visit only: nothing is added once the owner has saved anything. */
-function addSampleDocuments() {
-  if (account) return;
-  try {
-    if (localStorage.getItem(KEYS.data) !== null) return;
-    if (localStorage.getItem(KEYS.business) !== null) return;
-    write("data", {
-      counters: { quote: 0, invoice: 0 },
-      documents: sampleDocuments(todayIso()),
-      logos: {},
-    } satisfies Data);
-  } catch {
-    // Storage is blocked or full: the app works without the samples.
-  }
-}
-
 /** Newest first. */
 export function listDocuments(): SavedDoc[] {
-  addSampleDocuments();
   const data = loadData();
   return data.documents.map((doc) => expand(doc, data.logos)).reverse();
 }
@@ -357,13 +233,13 @@ export function approveQuote(
   );
 }
 
-/** A document's online link. `key` is what allows this browser to switch it off. */
+/** A document's online link. `key` is what allows its owner to switch it off. */
 export interface ShareLink {
   token: string;
   key: string;
 }
 
-const loadShareLinks = () => read<Record<string, ShareLink>>("links", {});
+const loadShareLinks = () => signedIn().records.links;
 
 export const loadShareLink = (docId: string) => loadShareLinks()[docId] ?? null;
 

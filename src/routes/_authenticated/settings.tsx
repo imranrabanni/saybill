@@ -11,17 +11,10 @@ import {
   saveAppearance,
   type Appearance,
 } from "@/lib/appearance";
-import {
-  accountId,
-  committed,
-  loadBusiness,
-  SAMPLE_BUSINESS,
-  saveBusiness,
-  usesSampleDetails,
-} from "@/lib/storage";
+import { committed, loadBusiness, saveBusiness, saveFailedMessage } from "@/lib/storage";
 import { ENGLISH_HINT, isEnglishText, toLatin } from "@/lib/text";
 
-export const Route = createFileRoute("/settings")({
+export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({
     meta: [
       { title: "Settings — SayBill" },
@@ -63,7 +56,7 @@ const BANK_FIELDS: [TextKey, string][] = [
   ["swift", "SWIFT"],
 ];
 
-/** Shrinks the logo and turns it into a PNG, so it fits in browser storage and the PDF. */
+/** Shrinks the logo and turns it into a PNG, so it stays small to save and to print. */
 async function readLogo(file: File): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
@@ -128,10 +121,8 @@ function SettingsPage() {
     <main className="mx-auto max-w-2xl px-4 py-6">
         <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">Settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Your business details are shown on documents you save from now on.{" "}
-          {accountId()
-            ? "They are saved to your account."
-            : "Kept in this browser; a copy goes online only with documents you send by link."}
+          Your business details are shown on documents you save from now on. They are saved to your
+          account.
         </p>
         <fieldset className="mt-6 space-y-3">
           <legend className="font-display text-lg font-bold text-navy dark:text-foreground">
@@ -177,49 +168,21 @@ function SettingsPage() {
               }
               const clean = { ...business };
               for (const [key] of entries) clean[key] = toLatin(business[key] ?? "").trim();
-              const sampleTrn =
-                clean.trn === SAMPLE_BUSINESS.trn && clean.name !== SAMPLE_BUSINESS.name;
-               if (sampleTrn) {
-                 clean.trn = "";
-                 if (clean.tin === SAMPLE_BUSINESS.trn.slice(0, 10)) clean.tin = "";
-               }
               try {
                 saveBusiness(clean);
                 await committed();
                 setBusiness(clean);
-                toast.success(
-                  sampleTrn
-                    ? "Settings saved. The made-up sample TRN was removed."
-                    : "Settings saved",
-                );
+                toast.success("Settings saved");
               } catch {
-                toast.error(
-                  accountId()
-                    ? "That couldn't be saved. Check your connection and try again."
-                    : "This browser couldn't save. Try a smaller logo.",
-                );
+                toast.error(saveFailedMessage());
               }
             }}
           >
-            {usesSampleDetails(business) && (
-              <div className="rounded-lg border border-orange p-4 text-sm">
-                <p>These are made-up sample details.</p>
-                <Button
-                  type="button"
-                  variant="link"
-                  className="h-11 px-0 text-brand-blue underline"
-                  onClick={() =>
-                    setBusiness({
-                      ...business,
-                      ...Object.fromEntries(
-                        [...BUSINESS_FIELDS, ...BANK_FIELDS].map(([key]) => [key, ""]),
-                      ),
-                    })
-                  }
-                >
-                  Clear them and type mine
-                </Button>
-              </div>
+            {!business.name.trim() && (
+              <p className="rounded-lg border border-dashed p-4 text-sm">
+                Nothing here yet. Add your business name, then your contact and bank details, and tap
+                Save settings.
+              </p>
             )}
 
             <div className="space-y-4">

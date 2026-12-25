@@ -1,9 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
 import { isSafeReminder, reminderFactsSchema } from "./reminder";
 import { writeReminder } from "./reminder.server";
 
 export const writeReminderText = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((data) => reminderFactsSchema.parse(data))
   .handler(async ({ data }) => {
     try {

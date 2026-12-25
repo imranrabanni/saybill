@@ -1,4 +1,4 @@
-import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 
 import { useAccount } from "@/components/account";
 import { SignInCard } from "@/components/sign-in-card";
@@ -22,11 +22,10 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const { userId } = useAccount();
-  const navigate = useNavigate();
   if (userId) return <Navigate to="/" replace />;
   return (
     <main className="mx-auto max-w-md px-4 py-6">
-      <SignInCard onGuest={() => void navigate({ to: "/" })} />
+      <SignInCard />
     </main>
   );
 }

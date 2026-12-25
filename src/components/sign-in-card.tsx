@@ -1,13 +1,17 @@
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { useState } from "react";
 
-import { useAccount } from "@/components/account";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { lovable } from "@/integrations/lovable";
 import { supabase } from "@/integrations/supabase/client";
 
-type Mode = "login" | "register";
+type Mode = "login" | "register" | "forgot";
+
+// The same words whether or not the email has an account.
+const RESET_SENT =
+  "If there's an account for that email, we've sent a link to set a new password. Check your inbox and spam folder.";
 
 function friendly(message: string): string {
   if (/invalid login credentials/i.test(message)) return "That email or password isn't right.";
@@ -21,9 +25,8 @@ function friendly(message: string): string {
   return "Sorry, that didn't work. Check your details and connection, then try again.";
 }
 
-/** Register, Log in, or carry on as a guest. */
-export function SignInCard({ onGuest }: { onGuest?: () => void }) {
-  const { setGuest } = useAccount();
+/** Register, Log in, or ask for a password reset link. */
+export function SignInCard() {
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -44,6 +47,24 @@ export function SignInCard({ onGuest }: { onGuest?: () => void }) {
       setBusy(false);
     }
   };
+
+  const show = (next: Mode) => {
+    setMode(next);
+    setError("");
+    setNotice("");
+  };
+
+  const sendReset = () =>
+    void run(async () => {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      // Only "couldn't reach the server" is reported: any other answer could reveal whether
+      // the account exists.
+      if (isAuthRetryableFetchError(error) && !error.status) throw error;
+      if (error) console.error(error);
+      setNotice(RESET_SENT);
+    });
 
   const google = () =>
     void run(async () => {
@@ -71,6 +92,23 @@ export function SignInCard({ onGuest }: { onGuest?: () => void }) {
       }
     });
 
+  const emailField = (
+    <div className="space-y-1.5">
+      <label htmlFor="auth-email" className="block text-sm font-semibold">
+        Email
+      </label>
+      <Input
+        id="auth-email"
+        type="email"
+        required
+        autoComplete="email"
+        value={email}
+        onChange={(event) => setEmail(event.target.value)}
+        className="h-12 text-base md:text-base"
+      />
+    </div>
+  );
+
   const form = (label: string) => (
     <form
       className="space-y-4"
@@ -79,20 +117,7 @@ export function SignInCard({ onGuest }: { onGuest?: () => void }) {
         submit();
       }}
     >
-      <div className="space-y-1.5">
-        <label htmlFor="auth-email" className="block text-sm font-semibold">
-          Email
-        </label>
-        <Input
-          id="auth-email"
-          type="email"
-          required
-          autoComplete="email"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          className="h-12 text-base md:text-base"
-        />
-      </div>
+      {emailField}
       <div className="space-y-1.5">
         <label htmlFor="auth-password" className="block text-sm font-semibold">
           Password
@@ -110,12 +135,67 @@ export function SignInCard({ onGuest }: { onGuest?: () => void }) {
         {mode === "register" && (
           <p className="text-sm text-muted-foreground">At least 6 characters.</p>
         )}
+        {mode === "login" && (
+          <button
+            type="button"
+            className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-brand-blue underline underline-offset-4"
+            onClick={() => show("forgot")}
+          >
+            Forgot password?
+          </button>
+        )}
       </div>
       <Button type="submit" className="h-14 w-full text-base" disabled={busy}>
         {label}
       </Button>
     </form>
   );
+
+  const messages = (
+    <>
+      {error && (
+        <p role="alert" className="rounded-lg border border-orange bg-orange/5 p-3 text-sm">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="rounded-lg border border-orange bg-orange/5 p-3 text-sm">
+          {notice}
+        </p>
+      )}
+    </>
+  );
+
+  if (mode === "forgot") {
+    return (
+      <div className="space-y-5">
+        <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">
+          Reset your password
+        </h1>
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            sendReset();
+          }}
+        >
+          {emailField}
+          <Button type="submit" className="h-14 w-full text-base" disabled={busy}>
+            Email me a reset link
+          </Button>
+        </form>
+        {messages}
+        <Button
+          type="button"
+          variant="link"
+          className="h-11 w-full text-base text-brand-blue underline"
+          onClick={() => show("login")}
+        >
+          Back to log in
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -124,11 +204,7 @@ export function SignInCard({ onGuest }: { onGuest?: () => void }) {
       </h1>
       <Tabs
         value={mode}
-        onValueChange={(value) => {
-          setMode(value as Mode);
-          setError("");
-          setNotice("");
-        }}
+        onValueChange={(value) => show(value as Mode)}
         className="space-y-4"
       >
         <TabsList className="grid h-auto w-full grid-cols-2">
@@ -179,33 +255,7 @@ export function SignInCard({ onGuest }: { onGuest?: () => void }) {
         <TabsContent value="register">{form("Register")}</TabsContent>
       </Tabs>
 
-      {error && (
-        <p role="alert" className="rounded-lg border border-orange bg-orange/5 p-3 text-sm">
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="rounded-lg border border-orange bg-orange/5 p-3 text-sm">
-          {notice}
-        </p>
-      )}
-
-      <div className="space-y-2 border-t pt-5">
-        <Button
-          type="button"
-          variant="secondary"
-          className="h-14 w-full text-base"
-          onClick={() => {
-            setGuest(true);
-            onGuest?.();
-          }}
-        >
-          Try without login
-        </Button>
-        <p className="text-center text-sm text-muted-foreground">
-          No account needed. Your work stays in this browser, with made-up sample documents.
-        </p>
-      </div>
+      {messages}
     </div>
   );
 }

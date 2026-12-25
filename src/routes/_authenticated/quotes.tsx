@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
 import type { SavedDoc } from "@/lib/document";
 import { computeTotals, formatAmount } from "@/lib/money";
@@ -10,7 +11,7 @@ import { listDocuments } from "@/lib/storage";
 const TITLE = "Quotes — SayBill";
 const DESCRIPTION = "See which quotes are open or approved.";
 
-export const Route = createFileRoute("/quotes")({
+export const Route = createFileRoute("/_authenticated/quotes")({
   head: () => ({
     meta: [
       { title: TITLE },
@@ -34,7 +35,14 @@ function QuotesPage() {
   return (
     <main className="mx-auto max-w-2xl space-y-4 px-4 py-6">
       <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">Quotes</h1>
-      {quotes?.length === 0 && <p>No quotes yet.</p>}
+      {quotes?.length === 0 && (
+        <div className="space-y-3 rounded-lg border border-dashed p-4">
+          <p>No quotes yet. Describe a job on Home, then save it as a quote.</p>
+          <Button asChild className="h-12 w-full text-base">
+            <Link to="/">Describe a job</Link>
+          </Button>
+        </div>
+      )}
       <ul className="space-y-3">
         {quotes?.map((doc) => {
           const invoice = documents?.find((other) => other.quoteId === doc.id);

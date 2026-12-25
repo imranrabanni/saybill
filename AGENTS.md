@@ -31,8 +31,8 @@ use the editor.
 
 ## Project rules
 
-- All business data goes through `src/lib/storage.ts`: guests use localStorage; accounts use a cache loaded per page and written by `src/lib/account-data.ts`, so both modes run the same rules (await `committed()` after a write).
-- App pages are public and `AccountGate` only picks whose data to show; row level security is what keeps accounts apart, so every account table is owner-only.
+- All business data goes through `src/lib/storage.ts`: the signed-in account's cache, loaded per page and written by `src/lib/account-data.ts`, so rules stay synchronous and in one place (await `committed()` after a write).
+- App pages live under `src/routes/_authenticated/`, and every server function except reading a shared copy requires `requireSupabaseAuth` (a page guard does not protect them); row level security keeps accounts apart, so every account table is owner-only.
 - Shared copies are reached only through `src/lib/share.server.ts` (table has RLS and no policies): a visitor must get nothing but the document whose link they hold.
 - AI only extracts facts (null when unstated), turns a question into a fixed query that code answers, or words a message from facts code gives it, and code rejects wording that adds any; money and dates are computed in `src/lib/money.ts` and `dates.ts` in integer fils: totals must be exact and nothing guessed.
 - `src/lib/pdf.ts` is the only document layout; on-screen pages and printing render that PDF, so the three cannot drift apart.

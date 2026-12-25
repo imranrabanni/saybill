@@ -124,11 +124,6 @@ export function AskInvoices({ client }: { client: string | undefined }) {
                 ))}
               </ul>
             )}
-            {answer.samplesLeftOut && (
-              <p className="text-sm text-muted-foreground">
-                Made-up sample documents are not counted.
-              </p>
-            )}
           </>
         )}
       </div>

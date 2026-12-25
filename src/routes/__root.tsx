@@ -11,7 +11,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
-import { AccountGate, AccountProvider } from "../components/account";
+import { AccountProvider } from "../components/account";
 import { AppHeader } from "../components/app-header";
 import { Toaster } from "../components/ui/sonner";
 import appCss from "../styles.css?url";
@@ -148,13 +148,7 @@ function RootComponent() {
         ) : (
           <>
             <AppHeader />
-            {pathname === "/auth" ? (
-              <Outlet />
-            ) : (
-              <AccountGate>
-                <Outlet />
-              </AccountGate>
-            )}
+            <Outlet />
           </>
         )}
       </AccountProvider>

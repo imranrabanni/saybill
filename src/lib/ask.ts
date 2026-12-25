@@ -34,19 +34,14 @@ export interface AnswerSource {
 export interface Answer {
   text: string;
   sources: AnswerSource[];
-  samplesLeftOut: boolean;
 }
 
 export const CANNOT_ANSWER =
   "I can't answer that from your saved quotes and invoices. Try asking who owes you, what's overdue, or what you billed a client.";
 
-const isSample = (doc: SavedDoc) =>
-  doc.id === "sample-invoice" || doc.id === "sample-quote" || doc.quoteId === "sample-quote";
-
 const clientKey = (name: string) =>
   name
     .toLowerCase()
-    .replace(/\(sample\)/g, "")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -88,12 +83,8 @@ const list = (names: string[]) =>
   names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
 const sum = (sources: AnswerSource[]) => sources.reduce((total, s) => total + s.amount, 0);
 
-export function answerQuestion(query: AskQuery, saved: SavedDoc[], today: string): Answer {
-  // Made-up samples are only counted while there is nothing of the owner's own.
-  const own = saved.filter((doc) => !isSample(doc));
-  const docs = own.length > 0 ? own : saved;
-  const samplesLeftOut = own.length > 0 && own.length < saved.length;
-  const reply = (text: string, sources: AnswerSource[] = []) => ({ text, sources, samplesLeftOut });
+export function answerQuestion(query: AskQuery, docs: SavedDoc[], today: string): Answer {
+  const reply = (text: string, sources: AnswerSource[] = []) => ({ text, sources });
 
   const { want, documents, status, order } = query;
   const quotes = documents === "quotes";
@@ -123,7 +114,7 @@ export function answerQuestion(query: AskQuery, saved: SavedDoc[], today: string
     if (!named.includes(key)) named.push(key);
   }
 
-  const approved = new Set(saved.map((doc) => doc.quoteId));
+  const approved = new Set(docs.map((doc) => doc.quoteId));
   const owing = status === "unpaid" || status === "overdue";
   const matchesStatus = (doc: SavedDoc) => {
     if (status === "all") return true;

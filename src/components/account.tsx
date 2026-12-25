@@ -1,20 +1,17 @@
-// Who is using the app: a signed-in account, a guest ("Try without login"), or nobody yet.
-import { useRouterState } from "@tanstack/react-router";
+// Who is signed in, and whose records the pages should read.
+import { useRouter, useRouterState } from "@tanstack/react-router";
 import { createContext, Fragment, useContext, useEffect, useState, type ReactNode } from "react";
 
-import { SignInCard } from "@/components/sign-in-card";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { openAccount } from "@/lib/account-data";
+// Imported here so the reset link's details are read before the sign-in library starts.
+import "@/lib/recovery";
 import { accountId, setAccount } from "@/lib/storage";
-
-const GUEST_KEY = "saybill.guest";
 
 interface AccountState {
   /** undefined while the saved sign-in is being read, null when signed out */
   userId: string | null | undefined;
-  guest: boolean;
-  setGuest: (guest: boolean) => void;
 }
 
 const AccountContext = createContext<AccountState | null>(null);
@@ -25,48 +22,26 @@ export function useAccount() {
   return state;
 }
 
-function rememberGuest(guest: boolean) {
-  try {
-    if (guest) localStorage.setItem(GUEST_KEY, "1");
-    else localStorage.removeItem(GUEST_KEY);
-  } catch {
-    // Storage is blocked: the choice lasts until the page is closed.
-  }
-}
-
 export function AccountProvider({ children }: { children: ReactNode }) {
   const [userId, setUserId] = useState<string | null | undefined>(undefined);
-  const [guest, setGuestState] = useState(false);
-
-  const setGuest = (next: boolean) => {
-    rememberGuest(next);
-    setGuestState(next);
-  };
+  const router = useRouter();
 
   useEffect(() => {
-    try {
-      setGuestState(localStorage.getItem(GUEST_KEY) === "1");
-    } catch {
-      // Treat as not chosen yet.
-    }
+    let previous: string | null | undefined;
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       const id = session?.user.id ?? null;
       // Drop the previous account's records as soon as the sign-in changes.
       if (accountId() !== id) setAccount(null);
-      if (id) {
-        rememberGuest(false);
-        setGuestState(false);
-      }
+      // Signing out (here or in another tab) sends protected pages to the login screen.
+      // Deferred: the sign-in library must not be called from inside its own listener.
+      if (previous !== undefined && previous !== id) setTimeout(() => void router.invalidate(), 0);
+      previous = id;
       setUserId(id);
     });
     return () => data.subscription.unsubscribe();
-  }, []);
+  }, [router]);
 
-  return (
-    <AccountContext.Provider value={{ userId, guest, setGuest }}>
-      {children}
-    </AccountContext.Provider>
-  );
+  return <AccountContext.Provider value={{ userId }}>{children}</AccountContext.Provider>;
 }
 
 const Loading = () => (
@@ -75,7 +50,7 @@ const Loading = () => (
 
 /** Shows the page once it is clear whose records it should read. */
 export function AccountGate({ children }: { children: ReactNode }) {
-  const { userId, guest } = useAccount();
+  const { userId } = useAccount();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   // Records are read again on each page, so changes made on another device show up.
   const wanted = userId ? `${userId} ${pathname}` : "";
@@ -104,16 +79,8 @@ export function AccountGate({ children }: { children: ReactNode }) {
     };
   }, [userId, wanted, attempt]);
 
-  if (userId === undefined) return <Loading />;
-  if (userId === null) {
-    if (guest) return <Fragment key="guest">{children}</Fragment>;
-    return (
-      <main className="mx-auto max-w-md px-4 py-6">
-        <SignInCard />
-      </main>
-    );
-  }
-  if (loaded.key !== wanted) return <Loading />;
+  // Signed out: the router is on its way to the login screen.
+  if (!userId || loaded.key !== wanted) return <Loading />;
   if (loaded.failed) {
     return (
       <div role="alert" className="mx-auto max-w-2xl space-y-3 px-4 py-6">

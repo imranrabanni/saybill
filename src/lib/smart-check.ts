@@ -7,18 +7,14 @@ export interface SmartWarning {
 }
 
 const clientKey = (name: string) => name.trim().toLowerCase().replace(/\s+/g, " ");
-const isSample = (doc: SavedDoc) =>
-  doc.id === "sample-invoice" || doc.id === "sample-quote" || doc.quoteId === "sample-quote";
 const totalOf = (doc: Draft) => computeTotals(doc.items, doc.vatEnabled, doc.advance).total;
 
 /** Optional cautions only: required fields remain the existing editor's responsibility. */
 export function smartCheck(kind: DocKind, draft: Draft, saved: SavedDoc[]): SmartWarning[] {
   if (findIssues(draft).length > 0) return [];
-  const own = saved.filter((doc) => !isSample(doc));
-  const documents = own.length > 0 ? own : saved;
   // Same-kind history means a quote and its converted invoice are never compared as duplicates
   // or counted together when establishing the baseline.
-  const history = documents.filter((doc) =>
+  const history = saved.filter((doc) =>
     doc.kind === kind && clientKey(doc.clientName) === clientKey(draft.clientName) &&
     findIssues(doc).length === 0,
   );

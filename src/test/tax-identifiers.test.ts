@@ -3,18 +3,20 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { emptyDraft, findIssues, taxIdIssues, tinFromTrn } from "@/lib/document";
 import { buildPdf } from "@/lib/pdf";
 import { sharedDocumentSchema } from "@/lib/share";
-import { approveQuote, getDocument, listDocuments, SAMPLE_BUSINESS, saveBusiness, saveDocument } from "@/lib/storage";
+import { approveQuote, getDocument, listDocuments, saveBusiness, saveDocument } from "@/lib/storage";
+
+import { signInTestAccount, TEST_BUSINESS } from "./account";
 
 const customerTrn = "123456789012345";
 const customerTin = "9876543210";
-const business = { ...SAMPLE_BUSINESS, tin: "1000000000" };
+const business = { ...TEST_BUSINESS, tin: "1000000000" };
 const draft = {
   ...emptyDraft("2026-12-25"), clientName: "Blue Cafe", clientTrn: customerTrn, clientTin: customerTin,
   items: [{ id: "a", code: "", description: "Painting", quantity: "1", unitPrice: "100" }],
 };
 
 describe("optional tax identifiers", () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => signInTestAccount());
 
   it("fills TIN from a valid TRN and preserves an edited TIN", () => {
     expect(tinFromTrn(customerTrn, "", "")).toBe("1234567890");
@@ -61,11 +63,10 @@ describe("optional tax identifiers", () => {
 
   it("never backfills identifiers on existing saved documents", () => {
     const { clientTin: _tin, ...legacyDraft } = draft;
-    const old = saveDocument("invoice", legacyDraft, SAMPLE_BUSINESS);
-    const before = localStorage.getItem("saybill.data");
+    const old = saveDocument("invoice", legacyDraft, TEST_BUSINESS);
+    const before = JSON.stringify(listDocuments());
     saveBusiness(business);
-    listDocuments();
-    expect(localStorage.getItem("saybill.data")).toBe(before);
+    expect(JSON.stringify(listDocuments())).toBe(before);
     expect(getDocument(old.id)?.clientTin).toBeUndefined();
     expect(getDocument(old.id)?.business.tin).toBeUndefined();
     const shared = sharedDocumentSchema.parse(old);

@@ -14,7 +14,7 @@ import { committed, listDocuments, saveFailedMessage, setPaid } from "@/lib/stor
 const TITLE = "Invoices — SayBill";
 const DESCRIPTION = "See which invoices are paid, unpaid or overdue.";
 
-export const Route = createFileRoute("/invoices")({
+export const Route = createFileRoute("/_authenticated/invoices")({
   head: () => ({
     meta: [
       { title: TITLE },
@@ -38,7 +38,7 @@ const BADGES: Record<InvoiceStatus, string> = {
 const loadInvoices = () => listDocuments().filter((doc) => doc.kind === "invoice");
 
 function InvoicesPage() {
-  // Browser storage is only readable after the page has loaded.
+  // Saved records are only readable after the page has loaded.
   const [invoices, setInvoices] = useState<SavedDoc[] | null>(null);
   useEffect(() => setInvoices(loadInvoices()), []);
   const today = todayIso();
@@ -60,12 +60,17 @@ function InvoicesPage() {
         <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">Invoices</h1>
         {invoices && (
           <AskInvoices
-            client={
-              (invoices.find((doc) => !doc.id.startsWith("sample-")) ?? invoices[0])?.clientName
-            }
+            client={invoices[0]?.clientName}
           />
         )}
-        {invoices?.length === 0 && <p>No invoices yet.</p>}
+        {invoices?.length === 0 && (
+          <div className="space-y-3 rounded-lg border border-dashed p-4">
+            <p>No invoices yet. Save a job as an invoice on Home, or approve a quote.</p>
+            <Button asChild className="h-12 w-full text-base">
+              <Link to="/">Describe a job</Link>
+            </Button>
+          </div>
+        )}
         <ul className="space-y-3">
           {invoices?.map((doc) => {
             const status = invoiceStatus(doc, today);

@@ -17,7 +17,7 @@ const ACCOUNT_BUTTON =
   "flex h-11 cursor-pointer items-center rounded-md border border-primary-foreground/40 px-4 text-sm font-semibold hover:bg-primary-foreground/10";
 
 export function AppHeader() {
-  const { userId, setGuest } = useAccount();
+  const { userId } = useAccount();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -32,7 +32,6 @@ export function AppHeader() {
     await queryClient.cancelQueries();
     queryClient.clear();
     clearDraft();
-    setGuest(false);
     await supabase.auth.signOut();
     void navigate({ to: "/auth", replace: true });
   };
@@ -55,7 +54,8 @@ export function AppHeader() {
             </Link>
           )}
         </div>
-        <nav aria-label="Menu" className="grid grid-cols-4 gap-1">
+        {userId && (
+          <nav aria-label="Menu" className="grid grid-cols-4 gap-1">
           {MENU.map(({ to, label, icon: Icon }) => (
             <Link
               key={to}
@@ -70,7 +70,8 @@ export function AppHeader() {
               {label}
             </Link>
           ))}
-        </nav>
+          </nav>
+        )}
       </div>
     </header>
   );

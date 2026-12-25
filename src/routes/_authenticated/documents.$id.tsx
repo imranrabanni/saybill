@@ -8,9 +8,9 @@ import { PdfDocument } from "@/components/pdf-document";
 import { SendByEmail } from "@/components/send-by-email";
 import { formatDate } from "@/lib/dates";
 import { documentTitle, type SavedDoc } from "@/lib/document";
-import { accountId, getDocument, invoiceForQuote } from "@/lib/storage";
+import { getDocument, invoiceForQuote } from "@/lib/storage";
 
-export const Route = createFileRoute("/documents/$id")({
+export const Route = createFileRoute("/_authenticated/documents/$id")({
   head: () => ({
     meta: [
       { title: "Saved document — SayBill" },
@@ -35,7 +35,7 @@ function DocumentPage() {
 
 function DocumentView({ id }: { id: string }) {
   const navigate = useNavigate();
-  // undefined while loading, null when this browser doesn't have it
+  // undefined while loading, null when the account doesn't have it
   const [doc, setDoc] = useState<SavedDoc | null | undefined>(undefined);
   // A quote's invoice, or an invoice's quote
   const [linked, setLinked] = useState<SavedDoc | null>(null);
@@ -61,11 +61,7 @@ function DocumentView({ id }: { id: string }) {
           <ArrowLeft className="size-5" aria-hidden /> New document
         </Link>
         {doc === null && (
-          <p>
-            {accountId()
-              ? "That document isn't in your account."
-              : "That document isn't saved in this browser."}
-          </p>
+          <p>That document isn't in your account.</p>
         )}
         {doc && (
           <>

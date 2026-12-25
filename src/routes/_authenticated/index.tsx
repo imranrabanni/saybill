@@ -36,7 +36,6 @@ import {
   saveDocument,
   saveFailedMessage,
   storeDraft,
-  usesSampleDetails,
   type StoredDraft,
 } from "@/lib/storage";
 
@@ -44,7 +43,7 @@ const TITLE = "SayBill — Quotes and invoices from plain words";
 const DESCRIPTION =
   "Describe the job in English, Arabic, Urdu or Hindi and get a clean quote or invoice in AED.";
 
-export const Route = createFileRoute("/")({
+export const Route = createFileRoute("/_authenticated/")({
   head: () => ({
     meta: [
       { title: TITLE },
@@ -63,10 +62,10 @@ const EXAMPLE = "Painted two rooms for Sara at Blue Cafe, 500 dirhams each, due 
 function Home() {
   const navigate = useNavigate();
   const extract = useServerFn(extractJobDetails);
-  // Browser storage is only readable after the page has loaded.
+  // Saved records and the draft are only readable after the page has loaded.
   const [state, setState] = useState<StoredDraft | null>(null);
-  const [documents, setDocuments] = useState<SavedDoc[]>([]);
-  const [sample, setSample] = useState(false);
+  const [documents, setDocuments] = useState<SavedDoc[] | null>(null);
+  const [needsDetails, setNeedsDetails] = useState(false);
   const [taxRegistered, setTaxRegistered] = useState(false);
   const [failed, setFailed] = useState(false);
   const [saveCheck, setSaveCheck] = useState<{ kind: DocKind; warnings: SmartWarning[] } | null>(null);
@@ -81,7 +80,7 @@ function Home() {
     setState(loadDraft());
     setDocuments(listDocuments());
     const business = loadBusiness();
-    setSample(usesSampleDetails(business));
+    setNeedsDetails(!business.name.trim());
     setTaxRegistered(business.trn.trim() !== "");
   }, []);
 
@@ -188,13 +187,13 @@ function Home() {
         </AlertDialogContent>
       </AlertDialog>
       <main className="mx-auto max-w-2xl space-y-8 px-4 py-6">
-        {sample && (
+        {needsDetails && (
           <p className="rounded-lg border border-orange p-4 text-sm">
-            You're using made-up sample business and bank details.{" "}
+            Start here:{" "}
             <Link to="/settings" className="font-semibold text-brand-blue underline">
-              Add your own
-            </Link>{" "}
-            before sending anything to a client.
+              add your business details in Settings
+            </Link>
+            . They appear on your quotes and invoices.
           </p>
         )}
 
@@ -272,7 +271,14 @@ function Home() {
           </div>
         )}
 
-        {documents.length > 0 && (
+        {documents?.length === 0 && (
+          <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+            Nothing saved yet. Describe a job above, tap Make preview, then save it as a quote or
+            invoice.
+          </p>
+        )}
+
+        {documents && documents.length > 0 && (
           <section aria-labelledby="saved-heading" className="space-y-3">
             <h2
               id="saved-heading"

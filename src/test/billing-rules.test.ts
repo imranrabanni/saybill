@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { documentTitle, draftFromExtraction, findIssues, printedSupplyDate } from "@/lib/document";
 import type { Extraction } from "@/lib/extraction";
 import { computeTotals, formatAmount, lineAmount, lineVats, netAmount, netRate } from "@/lib/money";
-import { approveQuote, listDocuments, SAMPLE_BUSINESS, saveDocument } from "@/lib/storage";
+import { approveQuote, listDocuments, saveDocument } from "@/lib/storage";
+
+import { signInTestAccount, TEST_BUSINESS } from "./account";
 
 // "Painted two rooms for Sara at Blue Cafe, 500 dirhams each, due in 14 days."
 const found: Extraction = {
@@ -31,7 +33,7 @@ const found: Extraction = {
 const draft = draftFromExtraction(found, "2026-12-25");
 
 describe("billing rules", () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => signInTestAccount());
 
   it("adds 5% VAT and shows two decimals", () => {
     const totals = computeTotals(draft.items, true, "");
@@ -76,21 +78,21 @@ describe("billing rules", () => {
 
   it("numbers quotes and invoices separately", () => {
     const numbers = (["quote", "invoice", "invoice", "quote"] as const).map(
-      (kind) => saveDocument(kind, draft, SAMPLE_BUSINESS).number,
+      (kind) => saveDocument(kind, draft, TEST_BUSINESS).number,
     );
     expect(numbers).toEqual(["Q-001", "INV-001", "INV-002", "Q-002"]);
   });
 });
 
 describe("approving a quote", () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => signInTestAccount());
 
   const none = { clientTrn: "", supplyDate: "" };
 
   it("makes a tax invoice with the next INV number, today's date and the same details", () => {
-    saveDocument("invoice", draft, SAMPLE_BUSINESS);
-    const quote = saveDocument("quote", draft, SAMPLE_BUSINESS);
-    const invoice = approveQuote(quote.id, SAMPLE_BUSINESS, "2027-01-20", none);
+    saveDocument("invoice", draft, TEST_BUSINESS);
+    const quote = saveDocument("quote", draft, TEST_BUSINESS);
+    const invoice = approveQuote(quote.id, TEST_BUSINESS, "2027-01-20", none);
 
     expect(invoice.number).toBe("INV-002");
     expect(invoice.quoteId).toBe(quote.id);
@@ -102,27 +104,26 @@ describe("approving a quote", () => {
   });
 
   it("converts a quote only once", () => {
-    const quote = saveDocument("quote", draft, SAMPLE_BUSINESS);
-    const first = approveQuote(quote.id, SAMPLE_BUSINESS, "2027-01-20", none);
-    const again = approveQuote(quote.id, SAMPLE_BUSINESS, "2027-01-21", none);
+    const quote = saveDocument("quote", draft, TEST_BUSINESS);
+    const first = approveQuote(quote.id, TEST_BUSINESS, "2027-01-20", none);
+    const again = approveQuote(quote.id, TEST_BUSINESS, "2027-01-21", none);
 
     expect(again.id).toBe(first.id);
     expect(listDocuments().filter((doc) => doc.kind === "invoice")).toHaveLength(1);
   });
 
   it("requires a 15-digit business TRN", () => {
-    const quote = saveDocument("quote", draft, SAMPLE_BUSINESS);
+    const quote = saveDocument("quote", draft, TEST_BUSINESS);
     for (const trn of ["", "12345"]) {
       expect(() =>
-        approveQuote(quote.id, { ...SAMPLE_BUSINESS, trn }, "2027-01-20", none),
+        approveQuote(quote.id, { ...TEST_BUSINESS, trn }, "2027-01-20", none),
       ).toThrow();
     }
-    expect(SAMPLE_BUSINESS.trn).toMatch(/^\d{15}$/);
   });
 
   it("includes 5% VAT even when the quote had none", () => {
-    const quote = saveDocument("quote", { ...draft, vatEnabled: false }, SAMPLE_BUSINESS);
-    const invoice = approveQuote(quote.id, SAMPLE_BUSINESS, "2027-01-20", none);
+    const quote = saveDocument("quote", { ...draft, vatEnabled: false }, TEST_BUSINESS);
+    const invoice = approveQuote(quote.id, TEST_BUSINESS, "2027-01-20", none);
 
     expect(computeTotals(invoice.items, invoice.vatEnabled, invoice.advance).total).toBe(105000);
   });
@@ -145,7 +146,7 @@ describe("approving a quote", () => {
 });
 
 describe("VAT inclusive or exclusive lines", () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => signInTestAccount());
 
   const inclusive = { quantity: "1", unitPrice: "1050", vatInclusive: true };
   const exclusive = { quantity: "2", unitPrice: "500", vatInclusive: false };
@@ -198,9 +199,9 @@ describe("VAT inclusive or exclusive lines", () => {
     const quote = saveDocument(
       "quote",
       { ...draft, items: [{ ...draft.items[0]!, ...inclusive }] },
-      SAMPLE_BUSINESS,
+      TEST_BUSINESS,
     );
-    const invoice = approveQuote(quote.id, SAMPLE_BUSINESS, "2027-01-20", {
+    const invoice = approveQuote(quote.id, TEST_BUSINESS, "2027-01-20", {
       clientTrn: "",
       supplyDate: "",
     });
