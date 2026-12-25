@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 import { Field } from "@/components/field";
+import { useShareLink } from "@/components/use-share-link";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,12 +19,12 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import type { SavedDoc } from "@/lib/document";
-import { mailtoUrl, sharedDocumentSchema, shareUrl } from "@/lib/share";
-import { createShareLink, switchOffShareLink } from "@/lib/share.functions";
-import { loadShareLink, removeShareLink, saveShareLink, type ShareLink } from "@/lib/storage";
+import { mailtoUrl, shareUrl } from "@/lib/share";
+import { switchOffShareLink } from "@/lib/share.functions";
+import { loadShareLink, removeShareLink, type ShareLink } from "@/lib/storage";
 
 export function SendByEmail({ doc }: { doc: SavedDoc }) {
-  const create = useServerFn(createShareLink);
+  const getShareLink = useShareLink();
   const switchOff = useServerFn(switchOffShareLink);
   const [email, setEmail] = useState(doc.clientEmail);
   const [emailError, setEmailError] = useState<string>();
@@ -36,25 +37,16 @@ export function SendByEmail({ doc }: { doc: SavedDoc }) {
 
   /** This document's link, made on first use. Returns at once when it already exists. */
   const withLink = async (use: (url: string) => void | Promise<void>) => {
-    let current = loadShareLink(doc.id);
-    if (!current) {
-      setBusy(true);
-      try {
-        current = await create({ data: sharedDocumentSchema.parse(doc) });
-        try {
-          saveShareLink(doc.id, current);
-        } catch (error) {
-          // Never leave a link online that this browser can't switch off.
-          await switchOff({ data: current });
-          throw error;
-        }
-      } catch (error) {
-        console.error(error);
-        toast.error("Sorry, the link couldn't be made. Check your connection and try again.");
-        return;
-      } finally {
-        setBusy(false);
-      }
+    let current: ShareLink;
+    setBusy(true);
+    try {
+      current = await getShareLink(doc);
+    } catch (error) {
+      console.error(error);
+      toast.error("Sorry, the link couldn't be made. Check your connection and try again.");
+      return;
+    } finally {
+      setBusy(false);
     }
     setLink(current);
     await use(shareUrl(window.location.origin, current.token));

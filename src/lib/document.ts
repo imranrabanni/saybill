@@ -55,6 +55,19 @@ export interface SavedDoc extends Draft {
   quoteId?: string;
   clientTrn?: string;
   supplyDate?: string;
+  /** Set on an invoice the owner marked as paid. */
+  paid?: boolean;
+}
+
+export type InvoiceStatus = "Unpaid" | "Paid" | "Overdue";
+
+/** Overdue means unpaid and past the due date; on the due date itself it is still just unpaid. */
+export function invoiceStatus(
+  doc: Pick<SavedDoc, "paid" | "dueDate">,
+  today: string,
+): InvoiceStatus {
+  if (doc.paid) return "Paid";
+  return isIsoDate(doc.dueDate) && doc.dueDate < today ? "Overdue" : "Unpaid";
 }
 
 export function emptyItem(): DraftItem {

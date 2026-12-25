@@ -1,5 +1,5 @@
 // Everything is kept in this browser (localStorage). Only call these in the browser.
-import { isIsoDate } from "./dates";
+import { addDays, isIsoDate, todayIso } from "./dates";
 import {
   formatNumber,
   invoiceFromQuote,
@@ -53,10 +53,10 @@ function write(key: string, value: unknown) {
   localStorage.setItem(key, JSON.stringify(value));
 }
 
-export const loadBusiness = (): Business => ({
-  ...SAMPLE_BUSINESS,
-  ...read<Partial<Business>>(KEYS.business, {}),
-});
+export function loadBusiness(): Business {
+  addSampleDocuments();
+  return { ...SAMPLE_BUSINESS, ...read<Partial<Business>>(KEYS.business, {}) };
+}
 
 export const saveBusiness = (business: Business) => write(KEYS.business, business);
 
@@ -100,8 +100,71 @@ function expand(doc: StoredDoc, logos: Data["logos"]): SavedDoc {
   return { ...doc, business: { ...business, logo: logos[logoId] ?? "" } };
 }
 
+/** Made-up documents. Numbered 000 so the owner's own numbers still start at 001. */
+function sampleDocuments(today: string): StoredDoc[] {
+  const { logo: _logo, ...business } = SAMPLE_BUSINESS;
+  const shared = {
+    clientAddress: "",
+    reference: "",
+    scope: "",
+    vatEnabled: true,
+    advance: "",
+    notes: [],
+    business: { ...business, logoId: "" },
+  };
+  const item = (description: string, quantity: string, unitPrice: string) => ({
+    id: "sample-item",
+    code: "",
+    description,
+    quantity,
+    unitPrice,
+  });
+  return [
+    {
+      ...shared,
+      id: "sample-invoice",
+      kind: "invoice",
+      number: "INV-000",
+      clientName: "Palm Grove Cafe (Sample)",
+      clientContact: "Sara",
+      clientEmail: "accounts@palmgrove.example",
+      issueDate: addDays(today, -30),
+      dueDate: addDays(today, -16),
+      items: [item("Room painting", "2", "500")],
+    },
+    {
+      ...shared,
+      id: "sample-quote",
+      kind: "quote",
+      number: "Q-000",
+      clientName: "Marina Dental Clinic (Sample)",
+      clientContact: "",
+      clientEmail: "",
+      issueDate: today,
+      dueDate: addDays(today, 14),
+      items: [item("AC servicing", "3", "250")],
+    },
+  ];
+}
+
+/** On a first visit only: nothing is added once the owner has saved anything. */
+function addSampleDocuments() {
+  try {
+    if (localStorage.getItem(KEYS.data) !== null) return;
+    if (localStorage.getItem(KEYS.business) !== null) return;
+    write(KEYS.data, {
+      counters: { quote: 0, invoice: 0 },
+      documents: sampleDocuments(todayIso()),
+      logos: {},
+    } satisfies Data);
+  } catch {
+    // Storage is blocked or full: the app works without the samples.
+  }
+}
+
 /** Newest first. */
 export function listDocuments(): SavedDoc[] {
+  addSampleDocuments();
   const data = loadData();
   return data.documents.map((doc) => expand(doc, data.logos)).reverse();
 }
@@ -135,6 +198,14 @@ export function saveDocument(
     logos: logo ? { ...data.logos, [logoId]: logo } : data.logos,
   } satisfies Data);
   return expand(doc, { [logoId]: logo });
+}
+
+export function setPaid(id: string, paid: boolean) {
+  const data = loadData();
+  write(KEYS.data, {
+    ...data,
+    documents: data.documents.map((doc) => (doc.id === id ? { ...doc, paid } : doc)),
+  } satisfies Data);
 }
 
 export function invoiceForQuote(quoteId: string): SavedDoc | null {

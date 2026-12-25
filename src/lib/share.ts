@@ -76,6 +76,10 @@ export function mailtoUrl(email: string, doc: Named, link: string): string {
     "Thank you,",
     doc.business.name,
   ].join("\r\n");
+  return mailto(email, emailSubject(doc), body);
+}
+
+export function mailto(email: string, subject: string, body: string): string {
   const to = encodeURIComponent(email.trim()).replace(/%40/g, "@");
-  return `mailto:${to}?subject=${encodeURIComponent(emailSubject(doc))}&body=${encodeURIComponent(body)}`;
+  return `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }

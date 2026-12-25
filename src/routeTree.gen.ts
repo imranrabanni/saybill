@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as InvoicesRouteImport } from './routes/invoices'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as DocumentsIdRouteImport } from './routes/documents.$id'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
@@ -17,6 +18,11 @@ import { Route as ShareTokenRouteImport } from './routes/share.$token'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InvoicesRoute = InvoicesRouteImport.update({
+  id: '/invoices',
+  path: '/invoices',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsRoute = SettingsRouteImport.update({
@@ -37,12 +43,14 @@ const ShareTokenRoute = ShareTokenRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/invoices': typeof InvoicesRoute
   '/settings': typeof SettingsRoute
   '/documents/$id': typeof DocumentsIdRoute
   '/share/$token': typeof ShareTokenRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/invoices': typeof InvoicesRoute
   '/settings': typeof SettingsRoute
   '/documents/$id': typeof DocumentsIdRoute
   '/share/$token': typeof ShareTokenRoute
@@ -50,20 +58,29 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/invoices': typeof InvoicesRoute
   '/settings': typeof SettingsRoute
   '/documents/$id': typeof DocumentsIdRoute
   '/share/$token': typeof ShareTokenRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/settings' | '/documents/$id' | '/share/$token'
+  fullPaths:
+    '/' | '/invoices' | '/settings' | '/documents/$id' | '/share/$token'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/settings' | '/documents/$id' | '/share/$token'
-  id: '__root__' | '/' | '/settings' | '/documents/$id' | '/share/$token'
+  to: '/' | '/invoices' | '/settings' | '/documents/$id' | '/share/$token'
+  id:
+    | '__root__'
+    | '/'
+    | '/invoices'
+    | '/settings'
+    | '/documents/$id'
+    | '/share/$token'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  InvoicesRoute: typeof InvoicesRoute
   SettingsRoute: typeof SettingsRoute
   DocumentsIdRoute: typeof DocumentsIdRoute
   ShareTokenRoute: typeof ShareTokenRoute
@@ -76,6 +93,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invoices': {
+      id: '/invoices'
+      path: '/invoices'
+      fullPath: '/invoices'
+      preLoaderRoute: typeof InvoicesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings': {
@@ -104,6 +128,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  InvoicesRoute: InvoicesRoute,
   SettingsRoute: SettingsRoute,
   DocumentsIdRoute: DocumentsIdRoute,
   ShareTokenRoute: ShareTokenRoute,
