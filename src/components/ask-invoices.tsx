@@ -112,7 +112,7 @@ export function AskInvoices({ client }: { client: string | undefined }) {
                         <span className="block font-semibold text-brand-blue underline underline-offset-4">
                           {source.number}
                         </span>
-                        <span className="block truncate text-sm text-muted-foreground">
+                        <span className="block text-sm text-muted-foreground">
                           {source.client} · {formatDate(source.date)}
                         </span>
                       </span>
