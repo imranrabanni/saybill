@@ -15,6 +15,7 @@ import {
   draftFromExtraction,
   emptyDraft,
   isBusinessReady,
+  taxIdIssues,
   type DocKind,
   type SavedDoc,
 } from "@/lib/document";
@@ -117,6 +118,11 @@ function Home() {
     const business = loadBusiness();
     if (!isBusinessReady(business)) {
       toast.error("Add your business name, in English, in Business settings first.");
+      return;
+    }
+    const identifierIssue = taxIdIssues(business.trn, business.tin ?? "")[0];
+    if (identifierIssue) {
+      toast.error(`Business settings: ${identifierIssue.message}`);
       return;
     }
     if (kind === "invoice" && business.trn.trim() && !state.draft.vatEnabled) {

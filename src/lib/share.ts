@@ -33,6 +33,7 @@ export const sharedDocumentSchema = z.object({
   vatEnabled: z.boolean(),
   advance: text,
   clientTrn: text.optional(),
+  clientTin: text.optional(),
   supplyDate: text.optional(),
   business: z.object({
     name: text,
@@ -40,6 +41,7 @@ export const sharedDocumentSchema = z.object({
     phone: text,
     email: text,
     trn: text,
+    tin: text.optional(),
     logo: z
       .string()
       .max(2_000_000)

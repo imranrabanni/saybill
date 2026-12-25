@@ -12,6 +12,7 @@ export interface Business {
   phone: string;
   email: string;
   trn: string;
+  tin?: string;
   logo: string; // PNG data URL, or empty
   bankName: string;
   accountTitle: string;
@@ -35,6 +36,8 @@ export interface Draft {
   clientAddress: string;
   clientContact: string;
   clientEmail: string;
+  clientTrn?: string;
+  clientTin?: string;
   reference: string;
   scope: string;
   issueDate: string;
@@ -54,7 +57,6 @@ export interface SavedDoc extends Draft {
   business: Business;
   /** Set on a Tax Invoice made by approving a quote. */
   quoteId?: string;
-  clientTrn?: string;
   supplyDate?: string;
   /** Set on an invoice the owner marked as paid. */
   paid?: boolean;
@@ -156,6 +158,9 @@ export function findIssues(draft: Draft): Issue[] {
   const add = (field: string, message: string) => issues.push({ field, message });
 
   if (!draft.clientName.trim()) add("clientName", "What is the client's name?");
+  for (const issue of taxIdIssues(draft.clientTrn ?? "", draft.clientTin ?? "")) {
+    add(issue.field === "trn" ? "clientTrn" : "clientTin", issue.message);
+  }
 
   draft.items.forEach((item, index) => {
     const label = item.description.trim() || `item ${index + 1}`;
@@ -212,6 +217,22 @@ export function documentTitle(
 /** A UAE TRN is 15 digits; spaces and dashes are ignored. */
 export const normalizeTrn = (input: string) => normalizeNumber(input).replace(/-/g, "");
 export const isTrn = (input: string) => /^\d{15}$/.test(normalizeTrn(input));
+export const isTin = (input: string) => /^\d{10}$/.test(normalizeTrn(input));
+
+/** Keep an edited TIN; refresh only a blank or previously derived value. */
+export function tinFromTrn(trn: string, previousTrn: string, tin: string): string {
+  const previous = isTrn(previousTrn) ? normalizeTrn(previousTrn).slice(0, 10) : "";
+  return isTrn(trn) && (!tin.trim() || normalizeTrn(tin) === previous)
+    ? normalizeTrn(trn).slice(0, 10)
+    : tin;
+}
+
+export function taxIdIssues(trn: string, tin: string): Issue[] {
+  const issues: Issue[] = [];
+  if (trn.trim() && !isTrn(trn)) issues.push({ field: "trn", message: "Enter a 15-digit TRN, or leave it blank." });
+  if (tin.trim() && !isTin(tin)) issues.push({ field: "tin", message: "Enter a 10-digit TIN, or leave it blank." });
+  return issues;
+}
 
 /** The date of supply is printed only when it differs from the issue date. */
 export function printedSupplyDate(doc: Pick<SavedDoc, "issueDate" | "supplyDate">): string {
@@ -221,7 +242,7 @@ export function printedSupplyDate(doc: Pick<SavedDoc, "issueDate" | "supplyDate"
 /** The business name is required and, like all printed text, must be in English. */
 export function isBusinessReady(business: Business): boolean {
   const printed = Object.entries(business).filter(([key]) => key !== "logo");
-  return business.name.trim() !== "" && printed.every(([, value]) => isEnglishText(value));
+  return business.name.trim() !== "" && printed.every(([, value]) => isEnglishText(value ?? ""));
 }
 
 /**
@@ -235,6 +256,8 @@ export function invoiceFromQuote(quote: Draft, today: string): Draft {
     clientAddress: quote.clientAddress,
     clientContact: quote.clientContact,
     clientEmail: quote.clientEmail,
+    ...(quote.clientTrn !== undefined ? { clientTrn: quote.clientTrn } : {}),
+    ...(quote.clientTin !== undefined ? { clientTin: quote.clientTin } : {}),
     reference: quote.reference,
     scope: quote.scope,
     issueDate: today,

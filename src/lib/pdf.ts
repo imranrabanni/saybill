@@ -75,6 +75,7 @@ export function buildPdf(doc: SavedDoc): jsPDF {
   leftLines(business.phone, 9, GREY);
   leftLines(business.email, 9, BLUE);
   if (business.trn.trim()) leftLines(`TRN: ${business.trn.trim()}`, 9, DARK, true);
+  if (business.tin?.trim()) leftLines(`TIN: ${business.tin.trim()}`, 9, DARK, true);
 
   // Label and value rows, right
   let rightY = M + 22;
@@ -98,6 +99,7 @@ export function buildPdf(doc: SavedDoc): jsPDF {
   row("Contact", doc.clientContact);
   row("Email", doc.clientEmail);
   if (doc.clientTrn) row("Client TRN", doc.clientTrn);
+  if (doc.clientTin?.trim()) row("Customer TIN", doc.clientTin.trim());
 
   // Service details
   let y = Math.max(leftY, rightY) + 6;

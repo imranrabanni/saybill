@@ -5,6 +5,7 @@ import {
   invoiceFromQuote,
   isTrn,
   normalizeTrn,
+  taxIdIssues,
   type Business,
   type DocKind,
   type Draft,
@@ -205,6 +206,11 @@ export function saveDocument(
   business: Business,
   links: Pick<SavedDoc, "quoteId" | "clientTrn" | "supplyDate"> = {},
 ): SavedDoc {
+  const identifierIssue = [
+    ...taxIdIssues(draft.clientTrn ?? "", draft.clientTin ?? ""),
+    ...taxIdIssues(business.trn, business.tin ?? ""),
+  ][0];
+  if (identifierIssue) throw new Error(identifierIssue.message);
   const data = loadData();
   const sequence = data.counters[kind] + 1;
   const { logo, ...details } = business;
@@ -243,17 +249,20 @@ export function approveQuote(
   quoteId: string,
   business: Business,
   today: string,
-  { clientTrn, supplyDate }: { clientTrn: string; supplyDate: string },
+  { clientTrn, clientTin, supplyDate }: { clientTrn: string; clientTin?: string; supplyDate: string },
 ): SavedDoc {
   const existing = invoiceForQuote(quoteId);
   if (existing) return existing;
   const quote = getDocument(quoteId);
   if (quote?.kind !== "quote") throw new Error("Quote not found");
   if (!isTrn(business.trn)) throw new Error("A 15-digit business TRN is required");
+  const tin = clientTin ?? quote.clientTin ?? "";
+  const issue = taxIdIssues(clientTrn, tin)[0];
+  if (issue) throw new Error(issue.message);
 
   return saveDocument(
     "invoice",
-    invoiceFromQuote(quote, today),
+    { ...invoiceFromQuote(quote, today), clientTrn: normalizeTrn(clientTrn), clientTin: normalizeTrn(tin) },
     { ...business, trn: normalizeTrn(business.trn) },
     {
       quoteId,

@@ -3,7 +3,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Field } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { emptyItem, findIssues, type DocKind, type Draft, type DraftItem } from "@/lib/document";
+import { emptyItem, findIssues, tinFromTrn, type DocKind, type Draft, type DraftItem } from "@/lib/document";
 import {
   computeTotals,
   formatAmount,
@@ -109,6 +109,14 @@ export function DraftEditor({ draft, taxRegistered, onChange, onSave, onDiscard 
         <Field label="Client address (optional)" {...field("clientAddress")} />
         <Field label="Contact person or phone (optional)" {...field("clientContact")} />
         <Field label="Client email (optional)" type="email" {...field("clientEmail")} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="clientTrn" label="Customer TRN" inputMode="numeric" value={draft.clientTrn ?? ""}
+            error={errorFor("clientTrn")}
+            onChange={(clientTrn) => onChange({ ...draft, clientTrn, clientTin: tinFromTrn(clientTrn, draft.clientTrn ?? "", draft.clientTin ?? "") })} />
+          <Field id="clientTin" label="Customer TIN" inputMode="numeric" value={draft.clientTin ?? ""}
+            error={errorFor("clientTin")} onChange={(value) => set("clientTin", value)} />
+        </div>
+        <p className="text-sm text-muted-foreground">Optional: TRN has 15 digits and TIN has 10. TIN fills from a valid TRN; you can edit it.</p>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Date" type="date" {...field("issueDate")} />
           <Field label="Due date (optional)" type="date" {...field("dueDate")} />

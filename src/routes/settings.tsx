@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { AppHeader } from "@/components/app-header";
 import { Field } from "@/components/field";
 import { Button } from "@/components/ui/button";
-import type { Business } from "@/lib/document";
+import { taxIdIssues, tinFromTrn, type Business } from "@/lib/document";
 import {
   DEFAULT_APPEARANCE,
   loadAppearance,
@@ -46,6 +46,7 @@ const BUSINESS_FIELDS: [TextKey, string][] = [
   ["phone", "Phone"],
   ["email", "Email"],
   ["trn", "TRN (optional)"],
+  ["tin", "TIN"],
 ];
 
 const BANK_FIELDS: [TextKey, string][] = [
@@ -81,12 +82,14 @@ function SettingsPage() {
   const [appearance, setAppearance] = useState<Appearance>(DEFAULT_APPEARANCE);
 
   useEffect(() => {
-    setBusiness(loadBusiness());
+    const saved = loadBusiness();
+    setBusiness({ ...saved, tin: saved.tin ?? tinFromTrn(saved.trn, "", "") });
     setAppearance(loadAppearance());
   }, []);
 
   const set = (key: keyof Business, value: string) =>
-    setBusiness((current) => current && { ...current, [key]: value });
+    setBusiness((current) => current && { ...current, [key]: value,
+      ...(key === "trn" ? { tin: tinFromTrn(value, current.trn, current.tin ?? "") } : {}) });
 
   const onLogo = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -106,8 +109,11 @@ function SettingsPage() {
         id={key}
         label={label}
         multiline={key === "address"}
-        value={values[key]}
-        error={isEnglishText(values[key]) ? undefined : ENGLISH_HINT}
+        value={values[key] ?? ""}
+        inputMode={key === "trn" || key === "tin" ? "numeric" : undefined}
+        error={key === "trn" || key === "tin"
+          ? taxIdIssues(values.trn, values.tin ?? "").find((issue) => issue.field === key)?.message
+          : isEnglishText(values[key] ?? "") ? undefined : ENGLISH_HINT}
         onChange={(value) => set(key, value)}
       />
     ));
@@ -153,16 +159,24 @@ function SettingsPage() {
             onSubmit={(event) => {
               event.preventDefault();
               const entries = [...BUSINESS_FIELDS, ...BANK_FIELDS];
-              const bad = entries.find(([key]) => !isEnglishText(business[key]));
+              const taxIssue = taxIdIssues(business.trn, business.tin ?? "")[0];
+              if (taxIssue) {
+                document.getElementById(taxIssue.field)?.focus();
+                return;
+              }
+              const bad = entries.find(([key]) => !isEnglishText(business[key] ?? ""));
               if (bad) {
                 document.getElementById(bad[0])?.focus();
                 return;
               }
               const clean = { ...business };
-              for (const [key] of entries) clean[key] = toLatin(business[key]).trim();
+              for (const [key] of entries) clean[key] = toLatin(business[key] ?? "").trim();
               const sampleTrn =
                 clean.trn === SAMPLE_BUSINESS.trn && clean.name !== SAMPLE_BUSINESS.name;
-              if (sampleTrn) clean.trn = "";
+               if (sampleTrn) {
+                 clean.trn = "";
+                 if (clean.tin === SAMPLE_BUSINESS.trn.slice(0, 10)) clean.tin = "";
+               }
               try {
                 saveBusiness(clean);
                 setBusiness(clean);
@@ -230,6 +244,7 @@ function SettingsPage() {
               {fields(BUSINESS_FIELDS, business)}
               <p className="text-sm text-muted-foreground">
                 With a TRN, invoices are titled "Tax Invoice".
+                {" "}TRN is 15 digits; TIN is 10. TIN fills from a valid TRN and can be edited.
               </p>
             </div>
 

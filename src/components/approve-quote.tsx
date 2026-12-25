@@ -11,6 +11,8 @@ import {
   isBusinessReady,
   isTrn,
   normalizeTrn,
+  taxIdIssues,
+  tinFromTrn,
   type Business,
   type Draft,
   type SavedDoc,
@@ -28,7 +30,8 @@ export function ApproveQuote({ quote, onApproved }: Props) {
   // Business settings are read when the form opens; null means it is closed.
   const [business, setBusiness] = useState<Business | null>(null);
   const [businessTrn, setBusinessTrn] = useState("");
-  const [clientTrn, setClientTrn] = useState("");
+  const [clientTrn, setClientTrn] = useState(quote.clientTrn ?? "");
+  const [clientTin, setClientTin] = useState(quote.clientTin ?? tinFromTrn(quote.clientTrn ?? "", "", ""));
   const [supplyDate, setSupplyDate] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
@@ -51,6 +54,9 @@ export function ApproveQuote({ quote, onApproved }: Props) {
     submitted && clientTrn.trim() && !isTrn(clientTrn)
       ? "A TRN has 15 digits. Check it or leave it blank."
       : undefined;
+  const clientTinError = submitted
+    ? taxIdIssues(clientTrn, clientTin).find((issue) => issue.field === "tin")?.message
+    : undefined;
 
   const today = todayIso();
   const invoice = invoiceFromQuote(quote, today);
@@ -59,17 +65,22 @@ export function ApproveQuote({ quote, onApproved }: Props) {
 
   const create = () => {
     setSubmitted(true);
-    if (!isTrn(trn) || (clientTrn.trim() && !isTrn(clientTrn))) return;
+    if (!isTrn(trn) || taxIdIssues(clientTrn, clientTin).length) return;
     // Settings may have changed in another tab since the form opened.
     const latest = loadBusiness();
-    const details = needsTrn ? { ...latest, trn: normalizeTrn(businessTrn) } : latest;
+    const details = needsTrn ? { ...latest, trn: normalizeTrn(businessTrn), tin: tinFromTrn(businessTrn, latest.trn, latest.tin ?? "") } : latest;
     if (!isBusinessReady(details) || !isTrn(details.trn)) {
       toast.error("Check your business name and TRN in Business settings first.");
       return;
     }
+    const businessIssue = taxIdIssues(details.trn, details.tin ?? "")[0];
+    if (businessIssue) {
+      toast.error(`Business settings: ${businessIssue.message}`);
+      return;
+    }
     try {
       if (needsTrn) saveBusiness(details);
-      onApproved(approveQuote(quote.id, details, today, { clientTrn, supplyDate }));
+      onApproved(approveQuote(quote.id, details, today, { clientTrn, clientTin, supplyDate }));
     } catch {
       toast.error("This browser couldn't save it. Its storage may be full or blocked.");
     }
@@ -110,12 +121,18 @@ export function ApproveQuote({ quote, onApproved }: Props) {
       )}
       <Field
         id="clientTrn"
-        label="Client TRN (optional)"
+        label="Customer TRN"
         inputMode="numeric"
         value={clientTrn}
         error={clientTrnError}
-        onChange={setClientTrn}
+        onChange={(value) => {
+          setClientTin(tinFromTrn(value, clientTrn, clientTin));
+          setClientTrn(value);
+        }}
       />
+      <Field id="clientTin" label="Customer TIN" inputMode="numeric" value={clientTin}
+        error={clientTinError} onChange={setClientTin} />
+      <p className="text-sm text-muted-foreground">Both are optional. TRN has 15 digits; TIN has 10 and can be edited.</p>
       <Field
         id="supplyDate"
         label="Date of supply (optional)"
