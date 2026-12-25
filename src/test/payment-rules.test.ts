@@ -49,6 +49,28 @@ describe("first visit samples", () => {
     expect(saveDocument("quote", sample!, SAMPLE_BUSINESS).number).toBe("Q-001");
   });
 
+  it("renames old samples without changing saved documents or counters", () => {
+    const samples = listDocuments();
+    const saved = saveDocument("invoice", samples[0]!, SAMPLE_BUSINESS);
+    const stored = JSON.parse(localStorage.getItem("saybill.data")!) as {
+      documents: Array<{ id: string; number: string }>;
+    };
+    stored.documents = stored.documents.map((doc) =>
+      doc.id === "sample-invoice"
+        ? { ...doc, number: "INV-000" }
+        : doc.id === "sample-quote"
+          ? { ...doc, number: "Q-000" }
+          : doc,
+    );
+    localStorage.setItem("saybill.data", JSON.stringify(stored));
+
+    const documents = listDocuments();
+    expect(documents.find((doc) => doc.id === "sample-invoice")?.number).toBe("SAMPLE-INV");
+    expect(documents.find((doc) => doc.id === "sample-quote")?.number).toBe("SAMPLE-Q");
+    expect(getDocument(saved.id)).toEqual(saved);
+    expect(saveDocument("quote", samples[0]!, SAMPLE_BUSINESS).number).toBe("Q-001");
+  });
+
   it("adds nothing once the owner has saved something", () => {
     saveBusiness({ ...SAMPLE_BUSINESS, name: "My Shop" });
     expect(listDocuments()).toEqual([]);
@@ -69,7 +91,7 @@ describe("payment reminder", () => {
     const invoice = listDocuments().find((doc) => doc.kind === "invoice")!;
     expect(
       reminderFacts({ ...invoice, dueDate: "2026-12-09", advance: "50" }, "2026-12-25"),
-    ).toEqual({ ...facts, number: "INV-000", amount: "AED 1,000.00" });
+    ).toEqual({ ...facts, number: "SAMPLE-INV", amount: "AED 1,000.00" });
   });
 
   it("has a plain standard wording with the same details", () => {

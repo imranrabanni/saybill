@@ -86,8 +86,34 @@ interface Data {
   logos: Record<string, string>;
 }
 
-const loadData = () =>
-  read<Data>(KEYS.data, { counters: { quote: 0, invoice: 0 }, documents: [], logos: {} });
+function loadData(): Data {
+  const data = read<Data>(KEYS.data, {
+    counters: { quote: 0, invoice: 0 },
+    documents: [],
+    logos: {},
+  });
+  let changed = false;
+  const documents = data.documents.map((doc) => {
+    // Rename only the original samples; never renumber an owner's document.
+    const number =
+      doc.id === "sample-invoice" && doc.number === "INV-000"
+        ? "SAMPLE-INV"
+        : doc.id === "sample-quote" && doc.number === "Q-000"
+          ? "SAMPLE-Q"
+          : null;
+    if (!number) return doc;
+    changed = true;
+    return { ...doc, number };
+  });
+  if (!changed) return data;
+  const migrated = { ...data, documents };
+  try {
+    write(KEYS.data, migrated);
+  } catch {
+    // The in-memory copy is still usable if browser storage is unavailable.
+  }
+  return migrated;
+}
 
 function hash(value: string): string {
   let h = 2166136261;
@@ -100,7 +126,7 @@ function expand(doc: StoredDoc, logos: Data["logos"]): SavedDoc {
   return { ...doc, business: { ...business, logo: logos[logoId] ?? "" } };
 }
 
-/** Made-up documents. Numbered 000 so the owner's own numbers still start at 001. */
+/** Made-up documents. Their labels do not consume the owner's document numbers. */
 function sampleDocuments(today: string): StoredDoc[] {
   const { logo: _logo, ...business } = SAMPLE_BUSINESS;
   const shared = {
@@ -124,7 +150,7 @@ function sampleDocuments(today: string): StoredDoc[] {
       ...shared,
       id: "sample-invoice",
       kind: "invoice",
-      number: "INV-000",
+      number: "SAMPLE-INV",
       clientName: "Palm Grove Cafe (Sample)",
       clientContact: "Sara",
       clientEmail: "accounts@palmgrove.example",
@@ -136,7 +162,7 @@ function sampleDocuments(today: string): StoredDoc[] {
       ...shared,
       id: "sample-quote",
       kind: "quote",
-      number: "Q-000",
+      number: "SAMPLE-Q",
       clientName: "Marina Dental Clinic (Sample)",
       clientContact: "",
       clientEmail: "",
