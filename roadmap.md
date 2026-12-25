@@ -1,4 +1,5 @@
 # Current tasks
-- Menu on every page (Home, Quotes, Invoices, Settings) and a Quotes page.
-- Accounts: Google and email/password, database with owner-only access, "Try without login".
-- Check that one account cannot see another's records.
+- Done: menu on every page and a Quotes page.
+- Done: accounts (Google, email/password), owner-only database records, "Try without login".
+- Done: checked that one account cannot see or change another's records.
+- Not tried: a real Google sign-in and a real email registration (need a person).
