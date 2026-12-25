@@ -25,6 +25,8 @@ export interface DraftItem {
   description: string;
   quantity: string;
   unitPrice: string;
+  /** The unit price already contains VAT. Missing on older documents: exclusive. */
+  vatInclusive?: boolean;
 }
 
 export interface Draft {
@@ -62,6 +64,7 @@ export function emptyItem(): DraftItem {
     description: "",
     quantity: "1",
     unitPrice: "",
+    vatInclusive: false,
   };
 }
 
@@ -99,11 +102,6 @@ export function draftFromExtraction(found: Extraction, today: string): Draft {
       `A price was given in ${found.foreign_currency}. Enter it in AED; nothing was converted.`,
     );
   }
-  if (found.prices_include_vat) {
-    notes.push(
-      "You said the price includes VAT. Prices here are before VAT, so check the amounts or switch VAT off.",
-    );
-  }
 
   const items = found.items.map((item) => ({
     ...emptyItem(),
@@ -111,6 +109,7 @@ export function draftFromExtraction(found: Extraction, today: string): Draft {
     description: text(item.description),
     quantity: number(item.quantity),
     unitPrice: number(item.unit_price),
+    vatInclusive: item.price_includes_vat,
   }));
 
   return {
@@ -224,7 +223,10 @@ export function invoiceFromQuote(quote: Draft, today: string): Draft {
     scope: quote.scope,
     issueDate: today,
     dueDate: days >= 0 ? addDays(today, days) : "",
-    items: quote.items.map((item) => ({ ...item })),
+    // A quote without VAT had no inclusive/exclusive choice, so VAT goes on top.
+    items: quote.items.map((item) =>
+      quote.vatEnabled ? { ...item } : { ...item, vatInclusive: false },
+    ),
     vatEnabled: true,
     advance: quote.advance,
     notes: [],

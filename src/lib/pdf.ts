@@ -8,8 +8,9 @@ import { documentTitle, printedSupplyDate, type SavedDoc } from "./document";
 import {
   computeTotals,
   formatAmount,
-  lineAmount,
   lineVats,
+  netAmount,
+  netRate,
   normalizeNumber,
   VAT_PERCENT,
 } from "./money";
@@ -163,9 +164,9 @@ export function buildPdf(doc: SavedDoc): jsPDF {
       toLatin(item.code) || String(index + 1).padStart(2, "0"),
       toLatin(item.description),
       normalizeNumber(item.quantity),
-      formatAmount(lineAmount("1", item.unitPrice) ?? 0),
+      formatAmount(netRate(item, doc.vatEnabled) ?? 0),
       "AED",
-      formatAmount(lineAmount(item.quantity, item.unitPrice) ?? 0),
+      formatAmount(netAmount(item, doc.vatEnabled) ?? 0),
       ...(vats ? [`${VAT_PERCENT}%`, formatAmount(vats[index] ?? 0)] : []),
     ]),
     didParseCell: (data) => {

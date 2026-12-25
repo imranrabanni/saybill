@@ -7,12 +7,13 @@ const nullableString = { type: ["string", "null"] };
 const itemSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["code", "description", "quantity", "unit_price"],
+  required: ["code", "description", "quantity", "unit_price", "price_includes_vat"],
   properties: {
     code: nullableString,
     description: { type: "string" },
     quantity: nullableString,
     unit_price: nullableString,
+    price_includes_vat: { type: "boolean" },
   },
 };
 
@@ -28,7 +29,6 @@ const properties = {
   due_date: nullableString,
   advance: nullableString,
   vat_requested: { type: ["boolean", "null"] },
-  prices_include_vat: { type: "boolean" },
   foreign_currency: nullableString,
 };
 
@@ -50,7 +50,7 @@ Rules:
 - due_in_days: for a relative term such as "due in 14 days" or "two weeks". due_date: YYYY-MM-DD only for a calendar date or weekday, resolved from today's date. Never both.
 - advance: an amount already paid or received in advance, digits only.
 - vat_requested: false if they say no VAT, true if they ask for VAT, otherwise null.
-- prices_include_vat: true only if they say the prices already include VAT.`;
+- price_includes_vat (per item): true only if the description says this item's price already includes VAT (said about all prices, it applies to every item). Otherwise false. Still copy unit_price exactly as stated.`;
 
 export async function extractJob(text: string, today: string): Promise<Extraction> {
   const stream = await streamResponse({

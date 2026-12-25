@@ -39,17 +39,53 @@ export function lineAmount(quantity: string, unitPrice: string): number | null {
 
 const vatOf = (fils: number) => Math.floor((fils * VAT_PERCENT + 50) / 100);
 
+export interface PricedItem {
+  quantity: string;
+  unitPrice: string;
+  /** The typed price already contains VAT. Missing (older documents) means it doesn't. */
+  vatInclusive?: boolean;
+}
+
+/** The part of a VAT-inclusive amount that isn't VAT: amount / 1.05, to the nearest fils. */
+const withoutVat = (fils: number) =>
+  Math.floor((fils * 200 + 100 + VAT_PERCENT) / (2 * (100 + VAT_PERCENT)));
+
+/** A typed amount as the taxable amount. With VAT off, typed amounts are used as they are. */
+const taxable = (fils: number, item: PricedItem, vatEnabled: boolean) =>
+  vatEnabled && item.vatInclusive ? withoutVat(fils) : fils;
+
+/** The price for one, without VAT. */
+export function netRate(item: PricedItem, vatEnabled: boolean): number | null {
+  const price = parseAmount(item.unitPrice);
+  return price === null ? null : taxable(price, item, vatEnabled);
+}
+
+/** The line amount without VAT. */
+export function netAmount(item: PricedItem, vatEnabled: boolean): number | null {
+  const amount = lineAmount(item.quantity, item.unitPrice);
+  return amount === null ? null : taxable(amount, item, vatEnabled);
+}
+
 /**
- * VAT for each line, in fils. Rounding leftovers go to the lines that lost the most,
- * so the lines always add up to the VAT total.
+ * VAT for each line, in fils. An inclusive line's VAT is what was typed minus its taxable
+ * amount. Exclusive lines share the VAT on their sum: rounding leftovers go to the lines
+ * that lost the most, so the lines always add up to the VAT total.
  */
-export function lineVats(items: { quantity: string; unitPrice: string }[]): number[] {
+export function lineVats(items: PricedItem[]): number[] {
   const amounts = items.map((item) => lineAmount(item.quantity, item.unitPrice) ?? 0);
-  const vats = amounts.map((amount) => Math.floor((amount * VAT_PERCENT) / 100));
-  const total = vatOf(amounts.reduce((sum, amount) => sum + amount, 0));
-  const leftover = total - vats.reduce((sum, vat) => sum + vat, 0);
-  amounts
-    .map((amount, index) => ({ index, lost: (amount * VAT_PERCENT) % 100 }))
+  const vats = items.map((item, index) => {
+    const amount = amounts[index] ?? 0;
+    return item.vatInclusive
+      ? amount - withoutVat(amount)
+      : Math.floor((amount * VAT_PERCENT) / 100);
+  });
+  const exclusive = amounts
+    .map((amount, index) => ({ amount, index, lost: (amount * VAT_PERCENT) % 100 }))
+    .filter(({ index }) => !items[index]?.vatInclusive);
+  const leftover =
+    vatOf(exclusive.reduce((sum, line) => sum + line.amount, 0)) -
+    exclusive.reduce((sum, line) => sum + (vats[line.index] ?? 0), 0);
+  exclusive
     .sort((a, b) => b.lost - a.lost || a.index - b.index)
     .slice(0, leftover)
     .forEach(({ index }) => {
@@ -65,16 +101,9 @@ export interface Totals {
   total: number;
 }
 
-export function computeTotals(
-  items: { quantity: string; unitPrice: string }[],
-  vatEnabled: boolean,
-  advance: string,
-): Totals {
-  const subtotal = items.reduce(
-    (sum, item) => sum + (lineAmount(item.quantity, item.unitPrice) ?? 0),
-    0,
-  );
-  const vat = vatEnabled ? vatOf(subtotal) : 0;
+export function computeTotals(items: PricedItem[], vatEnabled: boolean, advance: string): Totals {
+  const subtotal = items.reduce((sum, item) => sum + (netAmount(item, vatEnabled) ?? 0), 0);
+  const vat = vatEnabled ? lineVats(items).reduce((sum, line) => sum + line, 0) : 0;
   const advanceFils = parseAmount(advance) ?? 0;
   return { subtotal, vat, advance: advanceFils, total: subtotal + vat - advanceFils };
 }

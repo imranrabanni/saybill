@@ -14,13 +14,13 @@ export const extractionSchema = z.object({
       description: z.string(),
       quantity: z.string().nullable(),
       unit_price: z.string().nullable(),
+      price_includes_vat: z.boolean(),
     }),
   ),
   due_in_days: z.number().int().nullable(),
   due_date: z.string().nullable(),
   advance: z.string().nullable(),
   vat_requested: z.boolean().nullable(),
-  prices_include_vat: z.boolean(),
   foreign_currency: z.string().nullable(),
 });
 

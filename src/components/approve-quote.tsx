@@ -12,6 +12,7 @@ import {
   isTrn,
   normalizeTrn,
   type Business,
+  type Draft,
   type SavedDoc,
 } from "@/lib/document";
 import { computeTotals, formatAmount, VAT_PERCENT } from "@/lib/money";
@@ -53,8 +54,8 @@ export function ApproveQuote({ quote, onApproved }: Props) {
 
   const today = todayIso();
   const invoice = invoiceFromQuote(quote, today);
-  const total = (vatEnabled: boolean) =>
-    formatAmount(computeTotals(quote.items, vatEnabled, quote.advance).total);
+  const total = ({ items, vatEnabled, advance }: Draft) =>
+    formatAmount(computeTotals(items, vatEnabled, advance).total);
 
   const create = () => {
     setSubmitted(true);
@@ -89,12 +90,12 @@ export function ApproveQuote({ quote, onApproved }: Props) {
       <p className="text-sm">
         This creates a Tax Invoice dated {formatDate(today)}
         {invoice.dueDate ? `, due ${formatDate(invoice.dueDate)}` : ""}, for{" "}
-        <strong>AED {total(true)}</strong>.
+        <strong>AED {total(invoice)}</strong>.
       </p>
       {!quote.vatEnabled && (
         <p className="rounded-md border border-orange bg-orange/5 p-3 text-sm font-medium">
           This quote has no VAT. A Tax Invoice adds {VAT_PERCENT}% VAT, so the total changes from
-          AED {total(false)} to AED {total(true)}.
+          AED {total(quote)} to AED {total(invoice)}.
         </p>
       )}
       {needsTrn && (

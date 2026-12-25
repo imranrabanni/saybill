@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { documentTitle, draftFromExtraction, findIssues, printedSupplyDate } from "@/lib/document";
 import type { Extraction } from "@/lib/extraction";
-import { computeTotals, formatAmount, lineVats } from "@/lib/money";
+import { computeTotals, formatAmount, lineAmount, lineVats, netAmount, netRate } from "@/lib/money";
 import { approveQuote, listDocuments, SAMPLE_BUSINESS, saveDocument } from "@/lib/storage";
 
 // "Painted two rooms for Sara at Blue Cafe, 500 dirhams each, due in 14 days."
@@ -13,12 +13,19 @@ const found: Extraction = {
   client_email: null,
   reference: null,
   scope: null,
-  items: [{ code: null, description: "Room painting", quantity: "2", unit_price: "500" }],
+  items: [
+    {
+      code: null,
+      description: "Room painting",
+      quantity: "2",
+      unit_price: "500",
+      price_includes_vat: false,
+    },
+  ],
   due_in_days: 14,
   due_date: null,
   advance: null,
   vat_requested: null,
-  prices_include_vat: false,
   foreign_currency: null,
 };
 const draft = draftFromExtraction(found, "2026-12-25");
@@ -49,7 +56,7 @@ describe("billing rules", () => {
       {
         ...found,
         client_name: null,
-        items: [{ code: null, description: "Room painting", quantity: "2", unit_price: null }],
+        items: [{ ...found.items[0]!, unit_price: null }],
       },
       "2026-12-25",
     );
@@ -134,5 +141,76 @@ describe("approving a quote", () => {
     expect(vats.reduce((sum, vat) => sum + vat, 0)).toBe(
       computeTotals([tenFils, tenFils, tenFils], true, "").vat,
     );
+  });
+});
+
+describe("VAT inclusive or exclusive lines", () => {
+  beforeEach(() => localStorage.clear());
+
+  const inclusive = { quantity: "1", unitPrice: "1050", vatInclusive: true };
+  const exclusive = { quantity: "2", unitPrice: "500", vatInclusive: false };
+  const amounts = (totals: ReturnType<typeof computeTotals>) =>
+    [totals.subtotal, totals.vat, totals.total].map(formatAmount);
+
+  it("takes the VAT out of an inclusive price", () => {
+    expect(amounts(computeTotals([inclusive], true, ""))).toEqual([
+      "1,000.00",
+      "50.00",
+      "1,050.00",
+    ]);
+    expect(netRate(inclusive, true)).toBe(100000);
+    expect(netAmount(inclusive, true)).toBe(100000);
+  });
+
+  it("keeps the customer's total exactly as typed", () => {
+    for (const unitPrice of ["0.10", "0.11", "99.99", "100", "1234.57"]) {
+      const line = { quantity: "3", unitPrice, vatInclusive: true };
+      expect(computeTotals([line, line], true, "").total).toBe(2 * lineAmount("3", unitPrice)!);
+    }
+  });
+
+  it("mixes both kinds on one document", () => {
+    expect(amounts(computeTotals([inclusive, exclusive], true, ""))).toEqual([
+      "2,000.00",
+      "100.00",
+      "2,100.00",
+    ]);
+    expect(lineVats([inclusive, exclusive])).toEqual([5000, 5000]);
+  });
+
+  it("uses typed amounts when VAT is off", () => {
+    expect(amounts(computeTotals([inclusive], false, ""))).toEqual([
+      "1,050.00",
+      "0.00",
+      "1,050.00",
+    ]);
+  });
+
+  it("marks a line inclusive only when the AI found that the price includes VAT", () => {
+    const result = draftFromExtraction(
+      { ...found, items: [{ ...found.items[0]!, price_includes_vat: true }, found.items[0]!] },
+      "2026-12-25",
+    );
+    expect(result.items.map((item) => item.vatInclusive)).toEqual([true, false]);
+  });
+
+  it("keeps the choice when a quote is approved", () => {
+    const quote = saveDocument(
+      "quote",
+      { ...draft, items: [{ ...draft.items[0]!, ...inclusive }] },
+      SAMPLE_BUSINESS,
+    );
+    const invoice = approveQuote(quote.id, SAMPLE_BUSINESS, "2027-01-20", {
+      clientTrn: "",
+      supplyDate: "",
+    });
+
+    expect(invoice.items[0]?.vatInclusive).toBe(true);
+    expect(computeTotals(invoice.items, invoice.vatEnabled, invoice.advance).total).toBe(105000);
+  });
+
+  it("keeps the totals of documents saved before this choice existed", () => {
+    const old = { quantity: "1", unitPrice: "0.10" };
+    expect(amounts(computeTotals([old, old, old], true, ""))).toEqual(["0.30", "0.02", "0.32"]);
   });
 });

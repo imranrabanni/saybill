@@ -4,7 +4,14 @@ import { Field } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { emptyItem, findIssues, type DocKind, type Draft, type DraftItem } from "@/lib/document";
-import { computeTotals, formatAmount, lineAmount, lineVats, VAT_PERCENT } from "@/lib/money";
+import {
+  computeTotals,
+  formatAmount,
+  lineVats,
+  netAmount,
+  netRate,
+  VAT_PERCENT,
+} from "@/lib/money";
 
 interface Props {
   draft: Draft;
@@ -113,7 +120,8 @@ export function DraftEditor({ draft, taxRegistered, onChange, onSave, onDiscard 
       <div className="space-y-3">
         <h3 className="font-display text-base font-bold text-navy">Items</h3>
         {draft.items.map((item, index) => {
-          const amount = lineAmount(item.quantity, item.unitPrice);
+          const amount = netAmount(item, draft.vatEnabled);
+          const rate = netRate(item, draft.vatEnabled);
           return (
             <fieldset key={item.id} className="space-y-3 rounded-lg border p-4">
               <legend className="sr-only">Item {index + 1}</legend>
@@ -151,6 +159,29 @@ export function DraftEditor({ draft, taxRegistered, onChange, onSave, onDiscard 
                   onChange={(code) => setItem(item.id, { code })}
                 />
               </div>
+              {draft.vatEnabled && (
+                <div
+                  role="radiogroup"
+                  aria-label={`VAT on item ${index + 1} price`}
+                  className="grid grid-cols-2 gap-2"
+                >
+                  {[false, true].map((inclusive) => (
+                    <label
+                      key={String(inclusive)}
+                      className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-md border px-2 text-sm font-semibold text-navy has-checked:border-navy has-checked:bg-navy/5"
+                    >
+                      <input
+                        type="radio"
+                        name={`vat-${item.id}`}
+                        className="size-4 shrink-0 accent-navy"
+                        checked={Boolean(item.vatInclusive) === inclusive}
+                        onChange={() => setItem(item.id, { vatInclusive: inclusive })}
+                      />
+                      VAT {inclusive ? "inclusive" : "exclusive"}
+                    </label>
+                  ))}
+                </div>
+              )}
               <div className="flex items-center justify-between gap-3">
                 <Button
                   variant="ghost"
@@ -168,6 +199,11 @@ export function DraftEditor({ draft, taxRegistered, onChange, onSave, onDiscard 
                   <p className="font-bold text-navy">
                     {amount === null ? "AED —" : `AED ${formatAmount(amount)}`}
                   </p>
+                  {draft.vatEnabled && item.vatInclusive && rate !== null && (
+                    <p className="text-sm text-muted-foreground">
+                      Without VAT, AED {formatAmount(rate)} each
+                    </p>
+                  )}
                   {vats && amount !== null && (
                     <p className="text-sm text-muted-foreground">
                       VAT {VAT_PERCENT}%: AED {formatAmount(vats[index] ?? 0)}
