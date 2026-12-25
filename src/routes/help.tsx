@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 const TITLE = "Help — SayBill";
 const DESCRIPTION = "Quick answers and support for SayBill quotes and invoices.";
 const SUPPORT_EMAIL = "saybillsupport@gmail.com";
+const WHATSAPP_URL = "https://wa.me/971528777123?text=SayBill%20support";
 
 export const Route = createFileRoute("/help")({
   head: () => ({
@@ -55,9 +56,16 @@ function HelpPage() {
         <h2 id="contact-support" className="font-display text-xl font-bold text-navy dark:text-foreground">
           Contact support
         </h2>
-        <Button asChild className="h-14 w-full text-base sm:w-auto sm:px-6">
-          <a href={`mailto:${SUPPORT_EMAIL}?subject=SayBill%20support`}>Contact support</a>
-        </Button>
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <Button asChild className="h-14 w-full text-base sm:w-auto sm:px-6">
+            <a href={`mailto:${SUPPORT_EMAIL}?subject=SayBill%20support`}>Contact support</a>
+          </Button>
+          <Button asChild variant="secondary" className="h-14 w-full text-base sm:w-auto sm:px-6">
+            <a href={WHATSAPP_URL} target="_blank" rel="noreferrer">
+              WhatsApp us
+            </a>
+          </Button>
+        </div>
         <p className="text-sm">
           Email:{" "}
           <a
@@ -67,6 +75,7 @@ function HelpPage() {
             {SUPPORT_EMAIL}
           </a>
         </p>
+        <p className="text-sm">WhatsApp: +971 52 877 7123</p>
       </section>
 
       <section aria-labelledby="quick-answers" className="space-y-3">
