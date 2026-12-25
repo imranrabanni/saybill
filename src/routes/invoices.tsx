@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { AppHeader } from "@/components/app-header";
+import { AskInvoices } from "@/components/ask-invoices";
 import { SendReminder } from "@/components/send-reminder";
 import { Button } from "@/components/ui/button";
 import { formatDate, todayIso } from "@/lib/dates";
@@ -57,6 +58,13 @@ function InvoicesPage() {
       <AppHeader />
       <main className="mx-auto max-w-2xl space-y-4 px-4 py-6">
         <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">Invoices</h1>
+        {invoices && (
+          <AskInvoices
+            client={
+              (invoices.find((doc) => !doc.id.startsWith("sample-")) ?? invoices[0])?.clientName
+            }
+          />
+        )}
         {invoices?.length === 0 && <p>No invoices yet.</p>}
         <ul className="space-y-3">
           {invoices?.map((doc) => {
