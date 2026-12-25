@@ -4,12 +4,15 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
+import { AccountGate, AccountProvider } from "../components/account";
+import { AppHeader } from "../components/app-header";
 import { Toaster } from "../components/ui/sonner";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -93,7 +96,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Sora:wght@600;700&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Sora:wght@600;700&family=Google+Sans:wght@500&display=swap",
       },
       {
         rel: "stylesheet",
@@ -125,6 +128,7 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -136,8 +140,24 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <AccountProvider>
+        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+        {pathname.startsWith("/share/") ? (
+          // The customer's page: no menu and no sign-in.
+          <Outlet />
+        ) : (
+          <>
+            <AppHeader />
+            {pathname === "/auth" ? (
+              <Outlet />
+            ) : (
+              <AccountGate>
+                <Outlet />
+              </AccountGate>
+            )}
+          </>
+        )}
+      </AccountProvider>
       <Toaster position="top-center" />
     </QueryClientProvider>
   );

@@ -10,7 +10,9 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuthRouteImport } from './routes/auth'
 import { Route as InvoicesRouteImport } from './routes/invoices'
+import { Route as QuotesRouteImport } from './routes/quotes'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as DocumentsIdRouteImport } from './routes/documents.$id'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
@@ -20,9 +22,19 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthRoute = AuthRouteImport.update({
+  id: '/auth',
+  path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const InvoicesRoute = InvoicesRouteImport.update({
   id: '/invoices',
   path: '/invoices',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QuotesRoute = QuotesRouteImport.update({
+  id: '/quotes',
+  path: '/quotes',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsRoute = SettingsRouteImport.update({
@@ -43,14 +55,18 @@ const ShareTokenRoute = ShareTokenRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/auth': typeof AuthRoute
   '/invoices': typeof InvoicesRoute
+  '/quotes': typeof QuotesRoute
   '/settings': typeof SettingsRoute
   '/documents/$id': typeof DocumentsIdRoute
   '/share/$token': typeof ShareTokenRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/auth': typeof AuthRoute
   '/invoices': typeof InvoicesRoute
+  '/quotes': typeof QuotesRoute
   '/settings': typeof SettingsRoute
   '/documents/$id': typeof DocumentsIdRoute
   '/share/$token': typeof ShareTokenRoute
@@ -58,7 +74,9 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/auth': typeof AuthRoute
   '/invoices': typeof InvoicesRoute
+  '/quotes': typeof QuotesRoute
   '/settings': typeof SettingsRoute
   '/documents/$id': typeof DocumentsIdRoute
   '/share/$token': typeof ShareTokenRoute
@@ -66,13 +84,28 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/invoices' | '/settings' | '/documents/$id' | '/share/$token'
+    | '/'
+    | '/auth'
+    | '/invoices'
+    | '/quotes'
+    | '/settings'
+    | '/documents/$id'
+    | '/share/$token'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/invoices' | '/settings' | '/documents/$id' | '/share/$token'
+  to:
+    | '/'
+    | '/auth'
+    | '/invoices'
+    | '/quotes'
+    | '/settings'
+    | '/documents/$id'
+    | '/share/$token'
   id:
     | '__root__'
     | '/'
+    | '/auth'
     | '/invoices'
+    | '/quotes'
     | '/settings'
     | '/documents/$id'
     | '/share/$token'
@@ -80,7 +113,9 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AuthRoute: typeof AuthRoute
   InvoicesRoute: typeof InvoicesRoute
+  QuotesRoute: typeof QuotesRoute
   SettingsRoute: typeof SettingsRoute
   DocumentsIdRoute: typeof DocumentsIdRoute
   ShareTokenRoute: typeof ShareTokenRoute
@@ -95,11 +130,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/invoices': {
       id: '/invoices'
       path: '/invoices'
       fullPath: '/invoices'
       preLoaderRoute: typeof InvoicesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/quotes': {
+      id: '/quotes'
+      path: '/quotes'
+      fullPath: '/quotes'
+      preLoaderRoute: typeof QuotesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings': {
@@ -128,7 +177,9 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AuthRoute: AuthRoute,
   InvoicesRoute: InvoicesRoute,
+  QuotesRoute: QuotesRoute,
   SettingsRoute: SettingsRoute,
   DocumentsIdRoute: DocumentsIdRoute,
   ShareTokenRoute: ShareTokenRoute,

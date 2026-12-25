@@ -14,6 +14,94 @@ export type Database = {
   }
   public: {
     Tables: {
+      business_settings: {
+        Row: {
+          details: NonNullable<Json>
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          details: NonNullable<Json>
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          details?: NonNullable<Json>
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      documents: {
+        Row: {
+          content: NonNullable<Json>
+          created_at: string
+          id: string
+          position: number
+          quote_id: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          content: NonNullable<Json>
+          created_at?: string
+          id: string
+          position?: never
+          quote_id?: never
+          user_id?: string
+        }
+        Update: {
+          content?: NonNullable<Json>
+          created_at?: string
+          id?: string
+          position?: never
+          quote_id?: never
+          user_id?: string
+        }
+        Relationships: []
+      }
+      logos: {
+        Row: {
+          id: string
+          image: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id: string
+          image: string
+          user_id?: string
+        }
+        Update: {
+          id?: string
+          image?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      share_links: {
+        Row: {
+          document_id: string
+          switch_off_key: string
+          token: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          document_id: string
+          switch_off_key: string
+          token: string
+          user_id?: string
+        }
+        Update: {
+          document_id?: string
+          switch_off_key?: string
+          token?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       shared_documents: {
         Row: {
           created_at: string

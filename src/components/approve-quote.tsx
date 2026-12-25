@@ -18,7 +18,13 @@ import {
   type SavedDoc,
 } from "@/lib/document";
 import { computeTotals, formatAmount, VAT_PERCENT } from "@/lib/money";
-import { approveQuote, loadBusiness, saveBusiness } from "@/lib/storage";
+import {
+  approveQuote,
+  committed,
+  loadBusiness,
+  saveBusiness,
+  saveFailedMessage,
+} from "@/lib/storage";
 
 interface Props {
   quote: SavedDoc;
@@ -34,6 +40,7 @@ export function ApproveQuote({ quote, onApproved }: Props) {
   const [clientTin, setClientTin] = useState(quote.clientTin ?? tinFromTrn(quote.clientTrn ?? "", "", ""));
   const [supplyDate, setSupplyDate] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   if (!business) {
     return (
@@ -63,26 +70,33 @@ export function ApproveQuote({ quote, onApproved }: Props) {
   const total = ({ items, vatEnabled, advance }: Draft) =>
     formatAmount(computeTotals(items, vatEnabled, advance).total);
 
-  const create = () => {
+  const create = async () => {
+    if (busy) return;
     setSubmitted(true);
     if (!isTrn(trn) || taxIdIssues(clientTrn, clientTin).length) return;
     // Settings may have changed in another tab since the form opened.
     const latest = loadBusiness();
     const details = needsTrn ? { ...latest, trn: normalizeTrn(businessTrn), tin: tinFromTrn(businessTrn, latest.trn, latest.tin ?? "") } : latest;
     if (!isBusinessReady(details) || !isTrn(details.trn)) {
-      toast.error("Check your business name and TRN in Business settings first.");
+      toast.error("Check your business name and TRN in Settings first.");
       return;
     }
     const businessIssue = taxIdIssues(details.trn, details.tin ?? "")[0];
     if (businessIssue) {
-      toast.error(`Business settings: ${businessIssue.message}`);
+      toast.error(`Settings: ${businessIssue.message}`);
       return;
     }
+    setBusy(true);
     try {
       if (needsTrn) saveBusiness(details);
-      onApproved(approveQuote(quote.id, details, today, { clientTrn, clientTin, supplyDate }));
-    } catch {
-      toast.error("This browser couldn't save it. Its storage may be full or blocked.");
+      const made = approveQuote(quote.id, details, today, { clientTrn, clientTin, supplyDate });
+      await committed();
+      onApproved(made);
+    } catch (error) {
+      console.error(error);
+      toast.error(saveFailedMessage());
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -92,7 +106,7 @@ export function ApproveQuote({ quote, onApproved }: Props) {
       aria-labelledby="approve-heading"
       onSubmit={(event) => {
         event.preventDefault();
-        create();
+        void create();
       }}
     >
       <h2 id="approve-heading" className="font-display text-lg font-bold text-navy dark:text-foreground">
@@ -144,12 +158,12 @@ export function ApproveQuote({ quote, onApproved }: Props) {
         <p className="text-sm font-medium">
           Add your business name, in English, in{" "}
           <Link to="/settings" className="text-brand-blue underline">
-            Business settings
+            Settings
           </Link>{" "}
           first.
         </p>
       )}
-      <Button type="submit" className="h-14 w-full text-base">
+      <Button type="submit" className="h-14 w-full text-base" disabled={busy}>
         Create Tax Invoice
       </Button>
       <Button

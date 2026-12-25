@@ -21,7 +21,12 @@ import { Button } from "@/components/ui/button";
 import type { SavedDoc } from "@/lib/document";
 import { mailtoUrl, shareUrl } from "@/lib/share";
 import { switchOffShareLink } from "@/lib/share.functions";
-import { loadShareLink, removeShareLink, type ShareLink } from "@/lib/storage";
+import {
+  committed,
+  loadShareLink,
+  removeShareLink,
+  type ShareLink,
+} from "@/lib/storage";
 
 export function SendByEmail({ doc }: { doc: SavedDoc }) {
   const getShareLink = useShareLink();
@@ -81,6 +86,7 @@ export function SendByEmail({ doc }: { doc: SavedDoc }) {
     try {
       await switchOff({ data: link });
       removeShareLink(doc.id);
+      await committed();
       setLink(null);
       setMailto("");
       toast.success("Link switched off");

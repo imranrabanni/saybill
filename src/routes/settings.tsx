@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
 
-import { AppHeader } from "@/components/app-header";
 import { Field } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { taxIdIssues, tinFromTrn, type Business } from "@/lib/document";
@@ -12,15 +11,22 @@ import {
   saveAppearance,
   type Appearance,
 } from "@/lib/appearance";
-import { loadBusiness, SAMPLE_BUSINESS, saveBusiness, usesSampleDetails } from "@/lib/storage";
+import {
+  accountId,
+  committed,
+  loadBusiness,
+  SAMPLE_BUSINESS,
+  saveBusiness,
+  usesSampleDetails,
+} from "@/lib/storage";
 import { ENGLISH_HINT, isEnglishText, toLatin } from "@/lib/text";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
     meta: [
-      { title: "Business settings — SayBill" },
+      { title: "Settings — SayBill" },
       { name: "description", content: "Your business, logo and bank details for documents." },
-      { property: "og:title", content: "Business settings — SayBill" },
+      { property: "og:title", content: "Settings — SayBill" },
       {
         property: "og:description",
         content: "Your business, logo and bank details for documents.",
@@ -119,13 +125,13 @@ function SettingsPage() {
     ));
 
   return (
-    <>
-      <AppHeader />
-      <main className="mx-auto max-w-2xl px-4 py-6">
-        <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">Business settings</h1>
+    <main className="mx-auto max-w-2xl px-4 py-6">
+        <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">Settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Shown on documents you save from now on. Kept in this browser; a copy goes online only
-          with documents you send by link.
+          Your business details are shown on documents you save from now on.{" "}
+          {accountId()
+            ? "They are saved to your account."
+            : "Kept in this browser; a copy goes online only with documents you send by link."}
         </p>
         <fieldset className="mt-6 space-y-3">
           <legend className="font-display text-lg font-bold text-navy dark:text-foreground">
@@ -156,7 +162,7 @@ function SettingsPage() {
         {business && (
           <form
             className="mt-6 space-y-8"
-            onSubmit={(event) => {
+            onSubmit={async (event) => {
               event.preventDefault();
               const entries = [...BUSINESS_FIELDS, ...BANK_FIELDS];
               const taxIssue = taxIdIssues(business.trn, business.tin ?? "")[0];
@@ -179,6 +185,7 @@ function SettingsPage() {
                }
               try {
                 saveBusiness(clean);
+                await committed();
                 setBusiness(clean);
                 toast.success(
                   sampleTrn
@@ -186,7 +193,11 @@ function SettingsPage() {
                     : "Settings saved",
                 );
               } catch {
-                toast.error("This browser couldn't save. Try a smaller logo.");
+                toast.error(
+                  accountId()
+                    ? "That couldn't be saved. Check your connection and try again."
+                    : "This browser couldn't save. Try a smaller logo.",
+                );
               }
             }}
           >
@@ -258,7 +269,6 @@ function SettingsPage() {
             </Button>
           </form>
         )}
-      </main>
-    </>
+    </main>
   );
 }

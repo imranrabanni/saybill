@@ -3,13 +3,12 @@ import { ArrowLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
-import { AppHeader } from "@/components/app-header";
 import { ApproveQuote } from "@/components/approve-quote";
 import { PdfDocument } from "@/components/pdf-document";
 import { SendByEmail } from "@/components/send-by-email";
 import { formatDate } from "@/lib/dates";
 import { documentTitle, type SavedDoc } from "@/lib/document";
-import { getDocument, invoiceForQuote } from "@/lib/storage";
+import { accountId, getDocument, invoiceForQuote } from "@/lib/storage";
 
 export const Route = createFileRoute("/documents/$id")({
   head: () => ({
@@ -54,16 +53,20 @@ function DocumentView({ id }: { id: string }) {
   };
 
   return (
-    <>
-      <AppHeader />
-      <main className="mx-auto max-w-2xl space-y-4 px-4 py-6 print:m-0 print:max-w-none print:space-y-0 print:p-0">
+    <main className="mx-auto max-w-2xl space-y-4 px-4 py-6 print:m-0 print:max-w-none print:space-y-0 print:p-0">
         <Link
           to="/"
           className="print-hidden inline-flex min-h-12 items-center gap-2 font-semibold text-brand-blue"
         >
           <ArrowLeft className="size-5" aria-hidden /> New document
         </Link>
-        {doc === null && <p>That document isn't saved in this browser.</p>}
+        {doc === null && (
+          <p>
+            {accountId()
+              ? "That document isn't in your account."
+              : "That document isn't saved in this browser."}
+          </p>
+        )}
         {doc && (
           <>
             <h1 className="print-hidden font-display text-2xl font-bold text-navy dark:text-foreground">
@@ -95,7 +98,6 @@ function DocumentView({ id }: { id: string }) {
             <PdfDocument doc={doc} />
           </>
         )}
-      </main>
-    </>
+    </main>
   );
 }

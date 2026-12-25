@@ -5,7 +5,6 @@ import { ChevronRight, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { AppHeader } from "@/components/app-header";
 import { DraftEditor } from "@/components/draft-editor";
 import { JobInputButtons } from "@/components/job-input-buttons";
 import { Button } from "@/components/ui/button";
@@ -30,10 +29,12 @@ import { computeTotals, formatAmount } from "@/lib/money";
 import { jobTextDirection } from "@/lib/voice-script";
 import { smartCheck, type SmartWarning } from "@/lib/smart-check";
 import {
+  committed,
   listDocuments,
   loadBusiness,
   loadDraft,
   saveDocument,
+  saveFailedMessage,
   storeDraft,
   usesSampleDetails,
   type StoredDraft,
@@ -72,6 +73,7 @@ function Home() {
   const [scrollToPreview, setScrollToPreview] = useState(0);
   // Recording, or waiting for a recording or photo to become text.
   const [capturing, setCapturing] = useState(false);
+  const saving = useRef(false);
   const latestText = useRef("");
   latestText.current = state?.text ?? "";
 
@@ -120,17 +122,17 @@ function Home() {
     return true;
   };
 
-  const save = (kind: DocKind, confirmed = false) => {
-    if (!state?.draft) return;
+  const save = async (kind: DocKind, confirmed = false) => {
+    if (!state?.draft || saving.current) return;
     if (findIssues(state.draft).length > 0) return;
     const business = loadBusiness();
     if (!isBusinessReady(business)) {
-      toast.error("Add your business name, in English, in Business settings first.");
+      toast.error("Add your business name, in English, in Settings first.");
       return;
     }
     const identifierIssue = taxIdIssues(business.trn, business.tin ?? "")[0];
     if (identifierIssue) {
-      toast.error(`Business settings: ${identifierIssue.message}`);
+      toast.error(`Settings: ${identifierIssue.message}`);
       return;
     }
     if (kind === "invoice" && business.trn.trim() && !state.draft.vatEnabled) {
@@ -144,20 +146,24 @@ function Home() {
         return;
       }
     }
+    saving.current = true;
     try {
       const saved = saveDocument(kind, state.draft, business);
+      await committed();
       storeDraft({ text: "", draft: null });
       setState({ text: "", draft: null });
       toast.success(`Saved as ${saved.number}`);
       void navigate({ to: "/documents/$id", params: { id: saved.id } });
-    } catch {
-      toast.error("This browser couldn't save it. Its storage may be full or blocked.");
+    } catch (error) {
+      console.error(error);
+      toast.error(saveFailedMessage());
+    } finally {
+      saving.current = false;
     }
   };
 
   return (
     <>
-      <AppHeader />
       <AlertDialog open={saveCheck !== null} onOpenChange={(open) => { if (!open) setSaveCheck(null); }}>
         <AlertDialogContent className="max-h-[90dvh] overflow-y-auto">
           <AlertDialogHeader>
@@ -175,7 +181,7 @@ function Home() {
           </ul>
           <AlertDialogFooter>
             <AlertDialogCancel className="min-h-12">Go back and check</AlertDialogCancel>
-            <AlertDialogAction className="min-h-12" onClick={() => { if (saveCheck) save(saveCheck.kind, true); }}>
+            <AlertDialogAction className="min-h-12" onClick={() => { if (saveCheck) void save(saveCheck.kind, true); }}>
               Save anyway
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -257,7 +263,7 @@ function Home() {
               draft={state.draft}
               taxRegistered={taxRegistered}
               onChange={(draft) => setState({ ...state, draft })}
-              onSave={save}
+              onSave={(kind) => void save(kind)}
               onDiscard={() => {
                 setFailed(false);
                 setState({ ...state, draft: null });

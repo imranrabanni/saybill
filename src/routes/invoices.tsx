@@ -3,14 +3,13 @@ import { Check, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
-import { AppHeader } from "@/components/app-header";
 import { AskInvoices } from "@/components/ask-invoices";
 import { SendReminder } from "@/components/send-reminder";
 import { Button } from "@/components/ui/button";
 import { formatDate, todayIso } from "@/lib/dates";
 import { invoiceStatus, type InvoiceStatus, type SavedDoc } from "@/lib/document";
 import { computeTotals, formatAmount } from "@/lib/money";
-import { listDocuments, setPaid } from "@/lib/storage";
+import { committed, listDocuments, saveFailedMessage, setPaid } from "@/lib/storage";
 
 const TITLE = "Invoices — SayBill";
 const DESCRIPTION = "See which invoices are paid, unpaid or overdue.";
@@ -44,19 +43,20 @@ function InvoicesPage() {
   useEffect(() => setInvoices(loadInvoices()), []);
   const today = todayIso();
 
-  const mark = (id: string, paid: boolean) => {
+  const mark = async (id: string, paid: boolean) => {
     try {
       setPaid(id, paid);
       setInvoices(loadInvoices());
-    } catch {
-      toast.error("This browser couldn't save it. Its storage may be full or blocked.");
+      await committed();
+    } catch (error) {
+      console.error(error);
+      toast.error(saveFailedMessage());
+      setInvoices(loadInvoices());
     }
   };
 
   return (
-    <>
-      <AppHeader />
-      <main className="mx-auto max-w-2xl space-y-4 px-4 py-6">
+    <main className="mx-auto max-w-2xl space-y-4 px-4 py-6">
         <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">Invoices</h1>
         {invoices && (
           <AskInvoices
@@ -102,7 +102,7 @@ function InvoicesPage() {
                     <Button
                       variant="outline"
                       className="h-12 text-base"
-                      onClick={() => mark(doc.id, false)}
+                      onClick={() => void mark(doc.id, false)}
                     >
                       <Undo2 aria-hidden /> Mark as unpaid
                     </Button>
@@ -111,7 +111,7 @@ function InvoicesPage() {
                       <Button
                         variant="secondary"
                         className="h-12 text-base"
-                        onClick={() => mark(doc.id, true)}
+                        onClick={() => void mark(doc.id, true)}
                       >
                         <Check aria-hidden /> Mark as paid
                       </Button>
@@ -123,7 +123,6 @@ function InvoicesPage() {
             );
           })}
         </ul>
-      </main>
-    </>
+    </main>
   );
 }

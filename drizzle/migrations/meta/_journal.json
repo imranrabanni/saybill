@@ -8,6 +8,13 @@
       "when": 1798224241696,
       "tag": "0000_create_shared_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798229665981,
+      "tag": "0001_account_data",
+      "breakpoints": true
     }
   ]
 }
