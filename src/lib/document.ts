@@ -1,5 +1,6 @@
 import { addDays, daysBetween, isIsoDate } from "./dates";
 import type { Extraction } from "./extraction";
+import { UNREADABLE } from "./media-input";
 import { computeTotals, normalizeNumber, parseAmount, parseQuantity } from "./money";
 import { ENGLISH_HINT, isEnglishText, toLatin } from "./text";
 
@@ -99,8 +100,10 @@ export function emptyDraft(today: string): Draft {
 }
 
 export function draftFromExtraction(found: Extraction, today: string): Draft {
-  const text = (value: string | null) => toLatin(value ?? "").trim();
-  const number = (value: string | null) => normalizeNumber(value ?? "");
+  // Anything resting on an unreadable part is left empty, so it gets asked for.
+  const known = (value: string | null) => (value?.includes(UNREADABLE) ? "" : (value ?? ""));
+  const text = (value: string | null) => toLatin(known(value)).trim();
+  const number = (value: string | null) => normalizeNumber(known(value));
 
   let dueDate = "";
   if (found.due_in_days !== null && found.due_in_days >= 0 && found.due_in_days <= 3650) {

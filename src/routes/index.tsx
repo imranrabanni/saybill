@@ -2,11 +2,12 @@ import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronRight, LoaderCircle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { AppHeader } from "@/components/app-header";
 import { DraftEditor } from "@/components/draft-editor";
+import { JobInputButtons } from "@/components/job-input-buttons";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDate, todayIso } from "@/lib/dates";
@@ -18,6 +19,7 @@ import {
   type SavedDoc,
 } from "@/lib/document";
 import { extractJobDetails } from "@/lib/extract.functions";
+import { addToDescription, MAX_DESCRIPTION_LENGTH, UNREADABLE } from "@/lib/media-input";
 import { computeTotals, formatAmount } from "@/lib/money";
 import {
   listDocuments,
@@ -59,6 +61,10 @@ function Home() {
   const [taxRegistered, setTaxRegistered] = useState(false);
   const [failed, setFailed] = useState(false);
   const [scrollToPreview, setScrollToPreview] = useState(0);
+  // Recording, or waiting for a recording or photo to become text.
+  const [capturing, setCapturing] = useState(false);
+  const latestText = useRef("");
+  latestText.current = state?.text ?? "";
 
   useEffect(() => {
     setState(loadDraft());
@@ -96,6 +102,14 @@ function Home() {
       );
     },
   });
+
+  const addText = (text: string) => {
+    const joined = addToDescription(latestText.current, text);
+    if (joined === null) return false;
+    latestText.current = joined;
+    setState((current) => current && { ...current, text: joined });
+    return true;
+  };
 
   const save = (kind: DocKind) => {
     if (!state?.draft) return;
@@ -137,7 +151,7 @@ function Home() {
           className="space-y-3"
           onSubmit={(event) => {
             event.preventDefault();
-            if (state?.text.trim()) read.mutate(state.text);
+            if (state?.text.trim() && !capturing) read.mutate(state.text);
           }}
         >
           <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">
@@ -146,7 +160,7 @@ function Home() {
           <Textarea
             id="job"
             rows={5}
-            maxLength={4000}
+            maxLength={MAX_DESCRIPTION_LENGTH}
             dir="auto"
             disabled={!state}
             value={state?.text ?? ""}
@@ -159,10 +173,20 @@ function Home() {
           <p className="text-sm text-muted-foreground">
             English, Arabic, Urdu, Hindi or a mix. Your document is written in English.
           </p>
+          {state?.text.includes(UNREADABLE) && (
+            <p className="text-sm font-medium">
+              {UNREADABLE} marks something we couldn't read. Type it in, or we'll ask for it.
+            </p>
+          )}
+          <JobInputButtons
+            disabled={!state || read.isPending}
+            onText={addText}
+            onBusyChange={setCapturing}
+          />
           <Button
             type="submit"
             className="h-14 w-full text-base"
-            disabled={!state?.text.trim() || read.isPending}
+            disabled={!state?.text.trim() || read.isPending || capturing}
           >
             {read.isPending ? (
               <>
@@ -176,8 +200,8 @@ function Home() {
 
         {failed && (
           <p role="alert" className="rounded-lg border border-orange bg-orange/5 p-4 text-sm">
-            Sorry, we couldn't read that automatically just now. Your text is still here: fill in the
-            form below by hand, or try again.
+            Sorry, we couldn't read that automatically just now. Your text is still here: fill in
+            the form below by hand, or try again.
           </p>
         )}
 
@@ -199,7 +223,10 @@ function Home() {
 
         {documents.length > 0 && (
           <section aria-labelledby="saved-heading" className="space-y-3">
-            <h2 id="saved-heading" className="font-display text-xl font-bold text-navy dark:text-foreground">
+            <h2
+              id="saved-heading"
+              className="font-display text-xl font-bold text-navy dark:text-foreground"
+            >
               Saved
             </h2>
             <ul className="divide-y rounded-lg border">
@@ -218,9 +245,7 @@ function Home() {
                     </span>
                     <span className="shrink-0 font-bold tabular-nums text-navy dark:text-foreground">
                       AED{" "}
-                      {formatAmount(
-                        computeTotals(doc.items, doc.vatEnabled, doc.advance).total,
-                      )}
+                      {formatAmount(computeTotals(doc.items, doc.vatEnabled, doc.advance).total)}
                     </span>
                     <ChevronRight className="size-5 shrink-0 text-brand-blue" aria-hidden />
                   </Link>

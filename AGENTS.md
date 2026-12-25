@@ -36,3 +36,4 @@ use the editor.
 - AI only extracts facts (null when unstated) or words a message from facts code gives it, and code rejects wording that adds any; money and dates are computed in `src/lib/money.ts` and `dates.ts` in integer fils: totals must be exact and nothing guessed.
 - `src/lib/pdf.ts` is the only document layout; on-screen pages and printing render that PDF, so the three cannot drift apart.
 - Saved documents keep a snapshot of business details: later settings changes must not rewrite issued documents.
+- Voice and photo input only add text to the job box, so one extraction path builds every preview; audio and photos stay in memory, never stored or logged, as the owner asked.
