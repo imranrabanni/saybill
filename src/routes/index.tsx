@@ -10,10 +10,15 @@ import { DraftEditor } from "@/components/draft-editor";
 import { JobInputButtons } from "@/components/job-input-buttons";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { formatDate, todayIso } from "@/lib/dates";
 import {
   draftFromExtraction,
   emptyDraft,
+  findIssues,
   isBusinessReady,
   taxIdIssues,
   type DocKind,
@@ -23,6 +28,7 @@ import { extractJobDetails } from "@/lib/extract.functions";
 import { addToDescription, MAX_DESCRIPTION_LENGTH, UNREADABLE } from "@/lib/media-input";
 import { computeTotals, formatAmount } from "@/lib/money";
 import { jobTextDirection } from "@/lib/voice-script";
+import { smartCheck, type SmartWarning } from "@/lib/smart-check";
 import {
   listDocuments,
   loadBusiness,
@@ -62,6 +68,7 @@ function Home() {
   const [sample, setSample] = useState(false);
   const [taxRegistered, setTaxRegistered] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [saveCheck, setSaveCheck] = useState<{ kind: DocKind; warnings: SmartWarning[] } | null>(null);
   const [scrollToPreview, setScrollToPreview] = useState(0);
   // Recording, or waiting for a recording or photo to become text.
   const [capturing, setCapturing] = useState(false);
@@ -113,8 +120,9 @@ function Home() {
     return true;
   };
 
-  const save = (kind: DocKind) => {
+  const save = (kind: DocKind, confirmed = false) => {
     if (!state?.draft) return;
+    if (findIssues(state.draft).length > 0) return;
     const business = loadBusiness();
     if (!isBusinessReady(business)) {
       toast.error("Add your business name, in English, in Business settings first.");
@@ -128,6 +136,13 @@ function Home() {
     if (kind === "invoice" && business.trn.trim() && !state.draft.vatEnabled) {
       toast.error("Tax invoices include 5% VAT. Switch VAT on, or save as a Quote.");
       return;
+    }
+    if (!confirmed) {
+      const warnings = smartCheck(kind, state.draft, listDocuments());
+      if (warnings.length > 0) {
+        setSaveCheck({ kind, warnings });
+        return;
+      }
     }
     try {
       const saved = saveDocument(kind, state.draft, business);
@@ -143,6 +158,29 @@ function Home() {
   return (
     <>
       <AppHeader />
+      <AlertDialog open={saveCheck !== null} onOpenChange={(open) => { if (!open) setSaveCheck(null); }}>
+        <AlertDialogContent className="max-h-[90dvh] overflow-y-auto">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Smart check</AlertDialogTitle>
+            <AlertDialogDescription>
+              Please check these warnings before saving. Nothing has been saved yet.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <ul className="space-y-3">
+            {saveCheck?.warnings.map((warning) => (
+              <li key={warning.kind} className="rounded-lg border border-orange bg-orange/5 p-3 text-sm">
+                {warning.message}
+              </li>
+            ))}
+          </ul>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-12">Go back and check</AlertDialogCancel>
+            <AlertDialogAction className="min-h-12" onClick={() => { if (saveCheck) save(saveCheck.kind, true); }}>
+              Save anyway
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <main className="mx-auto max-w-2xl space-y-8 px-4 py-6">
         {sample && (
           <p className="rounded-lg border border-orange p-4 text-sm">
