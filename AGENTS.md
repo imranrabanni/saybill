@@ -31,7 +31,8 @@ use the editor.
 
 ## Project rules
 
-- Business data lives in localStorage via `src/lib/storage.ts`, with no login or database: the owner asked for browser-only storage.
+- Business data lives in localStorage via `src/lib/storage.ts`, with no login: the owner asked for browser-only storage. The one exception is the read-only copy behind a share link.
+- Shared copies are reached only through `src/lib/share.server.ts` (table has RLS and no policies): a visitor must get nothing but the document whose link they hold.
 - AI only extracts facts (null when unstated); money and dates are computed in `src/lib/money.ts` and `dates.ts` in integer fils: totals must be exact and nothing guessed.
 - `src/lib/pdf.ts` is the only document layout; on-screen pages and printing render that PDF, so the three cannot drift apart.
 - Saved documents keep a snapshot of business details: later settings changes must not rewrite issued documents.

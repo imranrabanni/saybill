@@ -15,6 +15,7 @@ const KEYS = {
   business: "saybill.business",
   data: "saybill.data",
   draft: "saybill.draft",
+  links: "saybill.links",
 };
 
 /** Made-up details, shown until the owner enters their own. */
@@ -163,4 +164,22 @@ export function approveQuote(
       ...(isIsoDate(supplyDate) ? { supplyDate } : {}),
     },
   );
+}
+
+/** A document's online link. `key` is what allows this browser to switch it off. */
+export interface ShareLink {
+  token: string;
+  key: string;
+}
+
+const loadShareLinks = () => read<Record<string, ShareLink>>(KEYS.links, {});
+
+export const loadShareLink = (docId: string) => loadShareLinks()[docId] ?? null;
+
+export const saveShareLink = (docId: string, link: ShareLink) =>
+  write(KEYS.links, { ...loadShareLinks(), [docId]: link });
+
+export function removeShareLink(docId: string) {
+  const { [docId]: _removed, ...rest } = loadShareLinks();
+  write(KEYS.links, rest);
 }

@@ -102,7 +102,8 @@ function SettingsPage() {
       <main className="mx-auto max-w-2xl px-4 py-6">
         <h1 className="font-display text-2xl font-bold text-navy">Business settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Shown on documents you save from now on. Kept only in this browser.
+          Shown on documents you save from now on. Kept in this browser; a copy goes online only
+          with documents you send by link.
         </p>
         {business && (
           <form

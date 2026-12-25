@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { AppHeader } from "@/components/app-header";
 import { ApproveQuote } from "@/components/approve-quote";
 import { PdfDocument } from "@/components/pdf-document";
+import { SendByEmail } from "@/components/send-by-email";
 import { formatDate } from "@/lib/dates";
 import { documentTitle, type SavedDoc } from "@/lib/document";
 import { getDocument, invoiceForQuote } from "@/lib/storage";
@@ -90,6 +91,7 @@ function DocumentView({ id }: { id: string }) {
             {doc.kind === "quote" && !linked && (
               <ApproveQuote quote={doc} onApproved={openInvoice} />
             )}
+            <SendByEmail doc={doc} />
             <PdfDocument doc={doc} />
           </>
         )}
