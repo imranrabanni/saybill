@@ -1,12 +1,15 @@
 import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ChevronRight, LoaderCircle } from "lucide-react";
+import { ChevronRight, FileText, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 
+import { DocSummary } from "@/components/doc-summary";
 import { DraftEditor } from "@/components/draft-editor";
 import { JobInputButtons } from "@/components/job-input-buttons";
+import { OwedTiles } from "@/components/owed-tiles";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { SmartCheckDialog } from "@/components/smart-check-dialog";
@@ -17,6 +20,7 @@ import {
   draftFromExtraction,
   emptyDraft,
   findIssues,
+  invoiceStatus,
   type DocKind,
   type SavedDoc,
 } from "@/lib/document";
@@ -54,6 +58,8 @@ export const Route = createFileRoute("/_authenticated/")({
   component: Home,
 });
 
+const RECENT = 5;
+
 const EXAMPLE = "Painted two rooms for Sara at Blue Cafe, 500 dirhams each, due in 14 days.";
 
 function Home() {
@@ -68,6 +74,8 @@ function Home() {
   const [failed, setFailed] = useState("");
   const [saveCheck, setSaveCheck] = useState<{ kind: DocKind; warnings: SmartWarning[] } | null>(null);
   const [scrollToPreview, setScrollToPreview] = useState(0);
+  // The box stays closed until "Type" is tapped or there are words to check.
+  const [typing, setTyping] = useState(false);
   // Recording, or waiting for a recording or photo to become text.
   const [capturing, setCapturing] = useState(false);
   const saving = useRef(false);
@@ -121,6 +129,7 @@ function Home() {
     const joined = addToDescription(latestText.current, text);
     if (joined === null) return false;
     latestText.current = joined;
+    setTyping(true);
     setState((current) => current && { ...current, text: joined });
     return true;
   };
@@ -157,6 +166,26 @@ function Home() {
     }
   };
 
+  const openTyping = () => {
+    // Shown before focusing, so phones open the keyboard from the same tap.
+    flushSync(() => setTyping(true));
+    document.getElementById("job")?.focus();
+  };
+
+  const invoices = documents?.filter((doc) => doc.kind === "invoice") ?? [];
+  const openQuotes =
+    documents?.filter(
+      (doc) =>
+        doc.kind === "quote" &&
+        !doc.cancelled &&
+        !documents.some((other) => other.quoteId === doc.id),
+    ) ?? [];
+  const openQuotesTotal = openQuotes.reduce(
+    (sum, doc) => sum + computeTotals(doc.items, doc.vatEnabled, doc.advance).total,
+    0,
+  );
+  const today = todayIso();
+
   return (
     <>
       <SmartCheckDialog
@@ -166,11 +195,11 @@ function Home() {
           if (saveCheck) void save(saveCheck.kind, true);
         }}
       />
-      <main className="mx-auto max-w-2xl space-y-8 px-4 py-6">
+      <main className="mx-auto max-w-2xl space-y-4 px-4 py-4">
         {needsDetails && (
-          <p className="rounded-lg border border-orange p-4 text-sm">
+          <p className="rounded-xl border border-warning/40 bg-warning-soft p-4 text-sm">
             Start here:{" "}
-            <Link to="/settings" className="font-semibold text-brand-blue underline">
+            <Link to="/settings" className="font-semibold text-link underline">
               add your business details in Settings
             </Link>
             . They appear on your quotes and invoices.
@@ -178,58 +207,68 @@ function Home() {
         )}
 
         <form
-          className="space-y-3"
+          className="space-y-3 rounded-xl border border-primary bg-card p-4"
           onSubmit={(event) => {
             event.preventDefault();
             if (state?.text.trim() && !capturing) read.mutate(state.text);
           }}
         >
-          <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">
-            <label htmlFor="job">Describe the job</label>
-          </h1>
-          <Textarea
-            id="job"
-            rows={5}
-            maxLength={MAX_DESCRIPTION_LENGTH}
-            dir={jobTextDirection(state?.text ?? "")}
-            disabled={!state}
-            value={state?.text ?? ""}
-            onChange={(event) =>
-              setState((current) => current && { ...current, text: event.target.value })
-            }
-            placeholder={`e.g. ${EXAMPLE}`}
-            className="text-base md:text-base"
-          />
-          <p className="text-sm text-muted-foreground">
-            English, Arabic, Urdu, Hindi or a mix. Your document is written in English.
-          </p>
-          {state?.text.includes(UNREADABLE) && (
-            <p className="text-sm font-medium">
-              {UNREADABLE} marks something we couldn't read. Type it in, or we'll ask for it.
+          <div className="space-y-1">
+            <h1 id="job-heading" className="font-display text-2xl font-bold">
+              Describe the job
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              English, Arabic, Urdu, Hindi or a mix. Your document is written in English.
             </p>
-          )}
+          </div>
           <JobInputButtons
             disabled={!state || read.isPending}
             onText={addText}
             onBusyChange={setCapturing}
+            onType={openTyping}
           />
-          <Button
-            type="submit"
-            className="h-14 w-full text-base"
-            disabled={!state?.text.trim() || read.isPending || capturing}
-          >
-            {read.isPending ? (
-              <>
-                <LoaderCircle className="animate-spin" aria-hidden /> Reading your description…
-              </>
-            ) : (
-              "Make preview"
-            )}
-          </Button>
+          {(typing || Boolean(state?.text)) && (
+            <>
+              <Textarea
+                id="job"
+                aria-labelledby="job-heading"
+                rows={5}
+                maxLength={MAX_DESCRIPTION_LENGTH}
+                dir={jobTextDirection(state?.text ?? "")}
+                disabled={!state}
+                value={state?.text ?? ""}
+                onChange={(event) => {
+                  // Stays open even when everything is deleted.
+                  setTyping(true);
+                  setState((current) => current && { ...current, text: event.target.value });
+                }}
+                placeholder={`e.g. ${EXAMPLE}`}
+                className="text-base md:text-base"
+              />
+              {state?.text.includes(UNREADABLE) && (
+                <p className="text-sm font-medium">
+                  {UNREADABLE} marks something we couldn't read. Type it in, or we'll ask for it.
+                </p>
+              )}
+              <Button
+                type="submit"
+                className="h-14 w-full text-base"
+                disabled={!state?.text.trim() || read.isPending || capturing}
+              >
+                {read.isPending ? (
+                  <>
+                    <LoaderCircle className="animate-spin" aria-hidden /> Reading your description…
+                  </>
+                ) : (
+                  "Make preview"
+                )}
+              </Button>
+            </>
+          )}
         </form>
 
         {failed && (
-          <p role="alert" className="rounded-lg border border-orange bg-orange/5 p-4 text-sm">
+          <p role="alert" className="rounded-lg border border-warning/40 bg-warning-soft p-4 text-sm">
             {failed}
           </p>
         )}
@@ -251,46 +290,73 @@ function Home() {
         )}
 
         {documents?.length === 0 && (
-          <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+          <p className="rounded-xl border border-dashed bg-card p-4 text-sm text-muted-foreground">
             Nothing saved yet. Describe a job above, tap Make preview, then save it as a quote or
             invoice.
           </p>
         )}
 
         {documents && documents.length > 0 && (
-          <section aria-labelledby="saved-heading" className="space-y-3">
-            <h2
-              id="saved-heading"
-              className="font-display text-xl font-bold text-navy dark:text-foreground"
-            >
-              Saved
-            </h2>
-            <ul className="divide-y rounded-lg border">
-              {documents.map((doc) => (
-                <li key={doc.id}>
+          <>
+            <div className="space-y-2">
+              <OwedTiles invoices={invoices} today={today} />
+              <Link
+                to="/quotes"
+                className="flex items-center gap-3 rounded-xl border bg-card p-4 hover:bg-muted"
+              >
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-info-soft text-link">
+                  <FileText className="size-5" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-muted-foreground">
+                    Open quotes
+                  </span>
+                  <span className="block text-sm font-semibold">
+                    {openQuotes.length} open {openQuotes.length === 1 ? "quote" : "quotes"}
+                  </span>
+                </span>
+                <span className="shrink-0 font-display text-lg font-bold">
+                  AED {formatAmount(openQuotesTotal)}
+                </span>
+                <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+              </Link>
+            </div>
+
+            {invoices.length > 0 && (
+              <section aria-labelledby="recent-heading" className="space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 id="recent-heading" className="font-display text-lg font-bold">
+                    Recent invoices
+                  </h2>
                   <Link
-                    to="/documents/$id"
-                    params={{ id: doc.id }}
-                    className="flex min-h-16 items-center gap-3 px-4 py-2 hover:bg-muted"
+                    to="/invoices"
+                    className="flex min-h-11 items-center gap-1 text-sm font-semibold text-link"
                   >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-semibold">{doc.clientName}</span>
-                      <span className="block text-sm text-muted-foreground">
-                        {doc.number} · {formatDate(doc.issueDate)}
-                        {doc.status === "draft" && " · Draft"}
-                        {doc.cancelled && " · Cancelled"}
-                      </span>
-                    </span>
-                    <span className="shrink-0 font-bold tabular-nums text-navy dark:text-foreground">
-                      AED{" "}
-                      {formatAmount(computeTotals(doc.items, doc.vatEnabled, doc.advance).total)}
-                    </span>
-                    <ChevronRight className="size-5 shrink-0 text-brand-blue" aria-hidden />
+                    View all <ChevronRight className="size-4" aria-hidden />
                   </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
+                </div>
+                <ul className="divide-y overflow-hidden rounded-lg border bg-card">
+                  {invoices.slice(0, RECENT).map((doc) => (
+                    <li key={doc.id}>
+                      <Link
+                        to="/documents/$id"
+                        params={{ id: doc.id }}
+                        className="block p-4 hover:bg-muted"
+                      >
+                        <DocSummary
+                          client={doc.clientName}
+                          number={doc.number}
+                          detail={formatDate(doc.issueDate)}
+                          total={computeTotals(doc.items, doc.vatEnabled, doc.advance).total}
+                          status={invoiceStatus(doc, today)}
+                        />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </>
         )}
       </main>
     </>

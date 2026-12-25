@@ -46,8 +46,8 @@ export function AskInvoices({ client }: { client: string | undefined }) {
   ];
 
   return (
-    <section aria-labelledby="ask-heading" className="space-y-3 rounded-lg border p-4">
-      <h2 id="ask-heading" className="font-display text-xl font-bold text-navy dark:text-foreground">
+    <section aria-labelledby="ask-heading" className="space-y-3 rounded-xl border bg-card p-4">
+      <h2 id="ask-heading" className="font-display text-xl font-bold text-foreground">
         Ask your invoices
       </h2>
       <form
@@ -95,7 +95,7 @@ export function AskInvoices({ client }: { client: string | undefined }) {
           </p>
         )}
         {ask.isError && (
-          <p className="rounded-lg border border-orange bg-orange/5 p-3 text-sm">
+          <p className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm">
             {ask.error.message === AI_LIMIT_MESSAGE
               ? AI_LIMIT_MESSAGE
               : "Sorry, we couldn't answer just now. Please try again in a moment."}
@@ -114,14 +114,14 @@ export function AskInvoices({ client }: { client: string | undefined }) {
                       className="flex min-h-14 items-center justify-between gap-3 px-3 py-2 hover:bg-muted"
                     >
                       <span className="min-w-0">
-                        <span className="block font-semibold text-brand-blue underline underline-offset-4">
+                        <span className="block font-mono font-semibold text-link underline underline-offset-4">
                           {source.number}
                         </span>
                         <span className="block text-sm text-muted-foreground">
                           {source.client} · {formatDate(source.date)}
                         </span>
                       </span>
-                      <span className="shrink-0 font-bold tabular-nums">
+                      <span className="shrink-0 font-display font-bold">
                         AED {formatAmount(source.amount)}
                       </span>
                     </Link>

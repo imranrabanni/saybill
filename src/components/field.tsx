@@ -25,10 +25,10 @@ export function Field({ id, label, value, onChange, error, multiline, ...input }
     "aria-describedby": error ? `${id}-error` : undefined,
     onChange: (event: { target: { value: string } }) => onChange(event.target.value),
   };
-  const errorClass = error ? "border-2 border-orange bg-orange/5" : "";
+  const errorClass = error ? "border-2 border-destructive bg-danger-soft" : "";
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-semibold text-navy dark:text-foreground">
+      <label htmlFor={id} className="block text-sm font-semibold text-foreground">
         {label}
       </label>
       {multiline ? (
@@ -43,7 +43,7 @@ export function Field({ id, label, value, onChange, error, multiline, ...input }
       )}
       {error && (
         <p id={`${id}-error`} className="flex items-start gap-1.5 text-sm font-medium">
-          <CircleAlert className="mt-0.5 size-4 shrink-0 text-orange" aria-hidden />
+          <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
           {error}
         </p>
       )}

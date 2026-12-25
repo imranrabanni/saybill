@@ -145,7 +145,7 @@ export function SendByEmail({ doc, onIssued }: Props) {
   return (
     <form
       noValidate
-      className="print-hidden space-y-3 rounded-lg border p-4"
+      className="print-hidden space-y-3 rounded-xl border bg-card p-4"
       onSubmit={(event) => {
         event.preventDefault();
         send();
@@ -194,14 +194,14 @@ export function SendByEmail({ doc, onIssued }: Props) {
       {mailto && (
         <a
           href={mailto}
-          className="flex min-h-11 items-center text-sm font-semibold text-brand-blue underline underline-offset-4"
+          className="flex min-h-11 items-center text-sm font-semibold text-link underline underline-offset-4"
         >
           Email didn't open? Tap here
         </a>
       )}
       {link && (
         <>
-          <p className="break-all rounded-md bg-muted p-3 text-sm select-all" data-testid="link">
+          <p className="break-all rounded-lg bg-muted p-3 text-sm select-all" data-testid="link">
             {shareUrl(window.location.origin, link.token)}
           </p>
           <AlertDialog>

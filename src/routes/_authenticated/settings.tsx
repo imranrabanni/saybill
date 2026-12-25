@@ -119,26 +119,26 @@ function SettingsPage() {
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-6">
-        <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">Settings</h1>
+        <h1 className="font-display text-2xl font-bold text-foreground">Settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Your business details are shown on documents you save from now on. They are saved to your
           account.
         </p>
-        <fieldset className="mt-6 space-y-3">
-          <legend className="font-display text-lg font-bold text-navy dark:text-foreground">
+        <fieldset className="mt-6 rounded-xl border bg-card px-4 pb-4">
+          <legend className="float-left w-full py-3 font-display text-lg font-bold text-foreground">
             Appearance
           </legend>
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="clear-both grid gap-2 sm:grid-cols-3">
             {APPEARANCES.map(({ value, label }) => (
               <label
                 key={value}
-                className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-md border px-3 text-sm font-semibold text-navy dark:text-foreground has-checked:border-brand-blue has-checked:bg-brand-blue/10 dark:text-foreground"
+                className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold text-foreground has-checked:border-primary has-checked:bg-info-soft dark:text-foreground"
               >
                 <input
                   type="radio"
                   name="appearance"
                   value={value}
-                  className="size-4 shrink-0 accent-brand-blue"
+                  className="size-4 shrink-0 accent-primary"
                   checked={appearance === value}
                   onChange={() => {
                     setAppearance(value);
@@ -152,7 +152,7 @@ function SettingsPage() {
         </fieldset>
         {business && (
           <form
-            className="mt-6 space-y-8"
+            className="mt-4 space-y-4"
             onSubmit={async (event) => {
               event.preventDefault();
               const entries = [...BUSINESS_FIELDS, ...BANK_FIELDS];
@@ -179,15 +179,15 @@ function SettingsPage() {
             }}
           >
             {!business.name.trim() && (
-              <p className="rounded-lg border border-dashed p-4 text-sm">
+              <p className="rounded-xl border border-dashed bg-card p-4 text-sm">
                 Nothing here yet. Add your business name, then your contact and bank details, and tap
                 Save settings.
               </p>
             )}
 
-            <div className="space-y-4">
+            <div className="space-y-4 rounded-xl border bg-card p-4">
               <div className="space-y-2">
-                <span className="block text-sm font-semibold text-navy dark:text-foreground">Logo</span>
+                <span className="block text-sm font-semibold text-foreground">Logo</span>
                 {business.logo && (
                   <img
                     src={business.logo}
@@ -195,7 +195,7 @@ function SettingsPage() {
                     className="max-h-24 max-w-full rounded border p-2"
                   />
                 )}
-                <label className="flex h-12 cursor-pointer items-center justify-center rounded-md bg-secondary px-4 font-medium text-secondary-foreground focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
+                <label className="flex h-12 cursor-pointer items-center justify-center rounded-lg border bg-secondary px-4 font-semibold text-secondary-foreground focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
                   {business.logo ? "Change logo" : "Upload logo"}
                   <input
                     type="file"
@@ -222,8 +222,8 @@ function SettingsPage() {
               </p>
             </div>
 
-            <div className="space-y-4">
-              <h2 className="font-display text-lg font-bold text-navy dark:text-foreground">Bank details</h2>
+            <div className="space-y-4 rounded-xl border bg-card p-4">
+              <h2 className="font-display text-lg font-bold text-foreground">Bank details</h2>
               {fields(BANK_FIELDS, business)}
             </div>
 

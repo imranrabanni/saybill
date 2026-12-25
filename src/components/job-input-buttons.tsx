@@ -1,5 +1,5 @@
 import { useServerFn } from "@tanstack/react-start";
-import { Camera, ImageUp, LoaderCircle, Mic, Square } from "lucide-react";
+import { Camera, ImageUp, LoaderCircle, Mic, PencilLine, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,8 @@ interface Props {
   /** Puts the text in the box. Returns false if there is no room for it. */
   onText: (text: string) => boolean;
   onBusyChange: (busy: boolean) => void;
+  /** Opens the box for typing the job. */
+  onType: () => void;
 }
 
 /** Longest side of the photo that is sent: enough to read handwriting. */
@@ -54,12 +56,14 @@ async function shrinkPhoto(file: File): Promise<Blob> {
   );
 }
 
-export function JobInputButtons({ disabled, onText, onBusyChange }: Props) {
+export function JobInputButtons({ disabled, onText, onBusyChange, onType }: Props) {
   const transcribe = useServerFn(transcribeJob);
   const readPhoto = useServerFn(readJobPhoto);
   const [phase, setPhase] = useState<Phase>("idle");
   const [seconds, setSeconds] = useState(0);
   const [message, setMessage] = useState("");
+  // "Photo" opens the two ways of adding one.
+  const [photoOpen, setPhotoOpen] = useState(false);
   const recorder = useRef<MediaRecorder | null>(null);
   const gone = useRef(false);
   const camera = useRef<HTMLInputElement>(null);
@@ -162,6 +166,7 @@ export function JobInputButtons({ disabled, onText, onBusyChange }: Props) {
     const file = input.files?.[0];
     input.value = ""; // so the same photo can be picked again
     if (!file) return;
+    setPhotoOpen(false);
     setMessage("");
     if (file.size > MAX_PHOTO_BYTES) {
       return finish("That photo is over 10 MB. Choose a smaller one, or type the job.");
@@ -192,43 +197,62 @@ export function JobInputButtons({ disabled, onText, onBusyChange }: Props) {
 
   const busy = disabled || phase !== "idle";
   const recording = phase === "recording";
-  const buttonClass = "h-16 flex-col gap-1 px-1 text-sm";
   const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-3 gap-2">
+      <Button
+        type="button"
+        className="h-14 w-full text-lg [&_svg]:size-5"
+        disabled={!recording && busy}
+        onClick={() => (recording ? recorder.current?.stop() : void startRecording())}
+      >
+        {recording ? <Square aria-hidden /> : <Mic aria-hidden />}
+        {recording ? `Stop ${clock}` : "Speak the job"}
+      </Button>
+      <div className="grid grid-cols-2 gap-2">
         <Button
           type="button"
-          variant={recording ? "default" : "secondary"}
-          className={buttonClass}
-          disabled={!recording && busy}
-          onClick={() => (recording ? recorder.current?.stop() : void startRecording())}
+          variant="secondary"
+          className="h-12 text-base"
+          disabled={disabled || recording}
+          onClick={onType}
         >
-          {recording ? <Square aria-hidden /> : <Mic aria-hidden />}
-          {recording ? `Stop ${clock}` : "Speak"}
+          <PencilLine aria-hidden /> Type
         </Button>
         <Button
           type="button"
           variant="secondary"
-          className={buttonClass}
+          className="h-12 text-base"
           disabled={busy}
-          onClick={() => camera.current?.click()}
+          aria-expanded={photoOpen}
+          onClick={() => setPhotoOpen((open) => !open)}
         >
-          <Camera aria-hidden />
-          Take photo
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          className={buttonClass}
-          disabled={busy}
-          onClick={() => upload.current?.click()}
-        >
-          <ImageUp aria-hidden />
-          Upload photo
+          <Camera aria-hidden /> Photo
         </Button>
       </div>
+      {photoOpen && (
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="h-12"
+            disabled={busy}
+            onClick={() => camera.current?.click()}
+          >
+            <Camera aria-hidden /> Take photo
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-12"
+            disabled={busy}
+            onClick={() => upload.current?.click()}
+          >
+            <ImageUp aria-hidden /> Upload photo
+          </Button>
+        </div>
+      )}
       <input
         ref={camera}
         type="file"

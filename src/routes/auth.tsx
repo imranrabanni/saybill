@@ -26,14 +26,14 @@ function AuthPage() {
   return (
     <main className="mx-auto max-w-md space-y-3 px-4 py-4">
       <header className="space-y-1">
-        <h1 className="font-display text-2xl font-bold leading-tight text-navy dark:text-foreground">
+        <h1 className="font-display text-2xl font-bold leading-tight text-foreground">
           SayBill: Say it. Bill it.
         </h1>
         <p className="text-sm text-muted-foreground">
           Speak the job in your own language and get a VAT invoice in English.
         </p>
       </header>
-      <section aria-label="What SayBill does" className="rounded-lg border border-orange bg-orange/5 p-3">
+      <section aria-label="What SayBill does" className="rounded-lg bg-info-soft px-3 py-2 text-info">
         <p className="text-sm">
           Turn an approved quote into a tax invoice, and track what is unpaid.
         </p>

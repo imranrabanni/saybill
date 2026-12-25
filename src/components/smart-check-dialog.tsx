@@ -29,7 +29,7 @@ export function SmartCheckDialog({ warnings, onClose, onSaveAnyway }: Props) {
         </AlertDialogHeader>
         <ul className="space-y-3">
           {warnings?.map((warning) => (
-            <li key={warning.kind} className="rounded-lg border border-orange bg-orange/5 p-3 text-sm">
+            <li key={warning.kind} className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm">
               {warning.message}
             </li>
           ))}

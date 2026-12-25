@@ -74,16 +74,16 @@ export function DraftEditor(props: Props) {
   return (
     <section id="preview" aria-labelledby="preview-heading" className="scroll-mt-4 space-y-6">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="preview-heading" className="font-display text-xl font-bold text-navy dark:text-foreground">
+        <h2 id="preview-heading" className="font-display text-xl font-bold text-foreground">
           {invoiceOnly?.heading ?? "Check the details"}
         </h2>
-        <Button variant="link" className="h-12 px-2 text-brand-blue" onClick={onDiscard}>
+        <Button variant="link" className="h-12 px-2 text-link" onClick={onDiscard}>
           {invoiceOnly ? "Cancel" : "Discard"}
         </Button>
       </div>
 
       {(issues.length > 0 || draft.notes.length > 0) && (
-        <div className="rounded-lg border border-orange bg-orange/5 p-4">
+        <div className="rounded-lg border border-warning/40 bg-warning-soft p-4">
           {draft.notes.map((note) => (
             <p key={note} className="mb-2 text-sm font-medium">
               {note}
@@ -91,13 +91,13 @@ export function DraftEditor(props: Props) {
           ))}
           {issues.length > 0 && (
             <>
-              <p className="font-semibold text-navy dark:text-foreground">We need a bit more before saving:</p>
+              <p className="font-semibold text-foreground">We need a bit more before saving:</p>
               <ul>
                 {issues.map((issue) => (
                   <li key={`${issue.field}-${issue.message}`}>
                     <button
                       type="button"
-                      className="min-h-11 w-full text-left text-sm font-medium text-brand-blue underline underline-offset-4"
+                      className="min-h-11 w-full text-left text-sm font-medium text-link underline underline-offset-4"
                       onClick={() => focusField(issue.field)}
                     >
                       {issue.message}
@@ -110,7 +110,7 @@ export function DraftEditor(props: Props) {
         </div>
       )}
 
-      <div className="space-y-4">
+      <div className="space-y-4 rounded-xl border bg-card p-4">
         <Field label="Client name (Bill To)" {...field("clientName")} />
         <Field label="Client address (optional)" {...field("clientAddress")} />
         <Field label="Contact person or phone (optional)" {...field("clientContact")} />
@@ -141,12 +141,12 @@ export function DraftEditor(props: Props) {
       </div>
 
       <div className="space-y-3">
-        <h3 className="font-display text-base font-bold text-navy dark:text-foreground">Items</h3>
+        <h3 className="font-display text-base font-bold text-foreground">Items</h3>
         {draft.items.map((item, index) => {
           const amount = netAmount(item, draft.vatEnabled);
           const rate = netRate(item, draft.vatEnabled);
           return (
-            <fieldset key={item.id} className="space-y-3 rounded-lg border p-4">
+            <fieldset key={item.id} className="space-y-3 rounded-lg border bg-card p-4">
               <legend className="sr-only">Item {index + 1}</legend>
               <Field
                 id={`description-${item.id}`}
@@ -191,12 +191,12 @@ export function DraftEditor(props: Props) {
                   {[false, true].map((inclusive) => (
                     <label
                       key={String(inclusive)}
-                      className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-md border px-2 text-sm font-semibold text-navy dark:text-foreground has-checked:border-brand-blue has-checked:bg-brand-blue/10"
+                      className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border px-2 text-sm font-semibold text-foreground has-checked:border-primary has-checked:bg-info-soft"
                     >
                       <input
                         type="radio"
                         name={`vat-${item.id}`}
-                        className="size-4 shrink-0 accent-brand-blue"
+                        className="size-4 shrink-0 accent-primary"
                         checked={Boolean(item.vatInclusive) === inclusive}
                         onChange={() => setItem(item.id, { vatInclusive: inclusive })}
                       />
@@ -218,8 +218,8 @@ export function DraftEditor(props: Props) {
                 >
                   <Trash2 aria-hidden /> Remove
                 </Button>
-                <div className="text-right tabular-nums">
-                  <p className="font-bold text-navy dark:text-foreground">
+                <div className="text-right">
+                  <p className="font-display font-bold">
                     {amount === null ? "AED —" : `AED ${formatAmount(amount)}`}
                   </p>
                   {draft.vatEnabled && item.vatInclusive && rate !== null && (
@@ -248,8 +248,8 @@ export function DraftEditor(props: Props) {
       </div>
 
       <div className="space-y-4">
-        <label className="flex min-h-12 items-center justify-between gap-3 rounded-lg border px-4">
-          <span className="font-semibold text-navy dark:text-foreground">Add {VAT_PERCENT}% VAT</span>
+        <label className="flex min-h-12 items-center justify-between gap-3 rounded-lg border px-4 py-1 bg-card">
+          <span className="font-semibold text-foreground">Add {VAT_PERCENT}% VAT</span>
           <Switch
             checked={draft.vatEnabled}
             onCheckedChange={(checked) => set("vatEnabled", checked)}
@@ -261,13 +261,13 @@ export function DraftEditor(props: Props) {
           </p>
         )}
         <Field label="Advance already paid (optional)" inputMode="decimal" {...field("advance")} />
-        <dl className="space-y-2 rounded-lg border p-4 tabular-nums" data-testid="totals">
+        <dl className="space-y-2 rounded-xl border bg-card p-4" data-testid="totals">
           <Row label="Subtotal" value={formatAmount(totals.subtotal)} />
           {draft.vatEnabled && (
             <Row label={`VAT (${VAT_PERCENT}%)`} value={formatAmount(totals.vat)} />
           )}
           {totals.advance > 0 && <Row label="Advance" value={formatAmount(totals.advance)} />}
-          <div className="flex justify-between gap-3 border-t pt-3 font-display text-xl font-bold text-navy dark:text-foreground">
+          <div className="flex justify-between gap-3 border-t pt-3 font-display text-xl font-bold text-foreground">
             <dt>Total</dt>
             <dd>AED {formatAmount(totals.total)}</dd>
           </div>
@@ -298,7 +298,7 @@ function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-3">
       <dt className="text-muted-foreground">{label}</dt>
-      <dd>{value}</dd>
+      <dd className="font-display font-semibold">{value}</dd>
     </div>
   );
 }

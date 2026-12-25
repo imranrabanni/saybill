@@ -102,14 +102,14 @@ export function ApproveQuote({ quote, onApproved }: Props) {
 
   return (
     <form
-      className="print-hidden space-y-4 rounded-lg border p-4"
+      className="print-hidden space-y-4 rounded-xl border bg-card p-4"
       aria-labelledby="approve-heading"
       onSubmit={(event) => {
         event.preventDefault();
         void create();
       }}
     >
-      <h2 id="approve-heading" className="font-display text-lg font-bold text-navy dark:text-foreground">
+      <h2 id="approve-heading" className="font-display text-lg font-bold text-foreground">
         Approve {quote.number}
       </h2>
       <p className="text-sm">
@@ -118,7 +118,7 @@ export function ApproveQuote({ quote, onApproved }: Props) {
         <strong>AED {total(invoice)}</strong>.
       </p>
       {!quote.vatEnabled && (
-        <p className="rounded-md border border-orange bg-orange/5 p-3 text-sm font-medium">
+        <p className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm font-medium">
           This quote has no VAT. A Tax Invoice adds {VAT_PERCENT}% VAT, so the total changes from
           AED {total(quote)} to AED {total(invoice)}.
         </p>
@@ -157,7 +157,7 @@ export function ApproveQuote({ quote, onApproved }: Props) {
       {!isBusinessReady(business) && (
         <p className="text-sm font-medium">
           Add your business name, in English, in{" "}
-          <Link to="/settings" className="text-brand-blue underline">
+          <Link to="/settings" className="text-link underline">
             Settings
           </Link>{" "}
           first.

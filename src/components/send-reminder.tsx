@@ -109,7 +109,7 @@ export function SendReminder({ doc }: { doc: SavedDoc }) {
         <>
           <p
             data-testid="reminder"
-            className="whitespace-pre-wrap rounded-md bg-muted p-3 text-sm wrap-anywhere select-text"
+            className="whitespace-pre-wrap rounded-lg bg-muted p-3 text-sm wrap-anywhere select-text"
           >
             {message}
           </p>

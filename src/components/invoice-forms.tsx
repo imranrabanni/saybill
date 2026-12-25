@@ -96,7 +96,7 @@ export function AmendInvoice({ invoice, onDone, onCancel }: AmendProps) {
         onChange={setReason}
       />
       {error && (
-        <p role="alert" className="rounded-lg border border-orange bg-orange/5 p-3 text-sm">
+        <p role="alert" className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm">
           {error}
         </p>
       )}

@@ -99,7 +99,7 @@ export function PdfDocument({ doc }: { doc: SavedDoc | CreditNote }) {
         </Button>
       </div>
       {error && (
-        <p role="alert" className="print-hidden rounded-lg border border-orange p-4 text-sm">
+        <p role="alert" className="print-hidden rounded-lg border border-warning/40 bg-warning-soft p-4 text-sm">
           {blob
             ? "The preview couldn't be shown on this device, but Download PDF still works."
             : "Sorry, the PDF couldn't be made. Please reload the page and try again."}

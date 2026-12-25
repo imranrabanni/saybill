@@ -21,7 +21,7 @@ import {
   isFullyCredited,
   type SavedDoc,
 } from "@/lib/document";
-import { formatAmount } from "@/lib/money";
+import { computeTotals, formatAmount } from "@/lib/money";
 import { documentName } from "@/lib/share";
 import {
   committed,
@@ -58,14 +58,32 @@ function DocumentPage() {
   return id.startsWith("credit-") ? <CreditNoteView key={id} id={id} /> : <DocumentView key={id} id={id} />;
 }
 
-function Heading({ title, sub, badge }: { title: string; sub: string; badge?: React.ReactNode }) {
+interface HeadingProps {
+  title: string;
+  number: string;
+  sub: string;
+  total?: number;
+  badge?: React.ReactNode;
+}
+
+function Heading({ title, number, sub, total, badge }: HeadingProps) {
   return (
-    <div className="print-hidden flex items-start justify-between gap-3">
-      <h1 className="min-w-0 font-display text-2xl font-bold text-navy dark:text-foreground">
-        {title}
-        <span className="block font-sans text-base font-medium text-muted-foreground">{sub}</span>
-      </h1>
-      {badge}
+    <div className="print-hidden space-y-3 rounded-xl border bg-card p-4">
+      <div className="flex items-start justify-between gap-3">
+        <h1 className="min-w-0 font-display text-2xl font-bold">
+          {title} <span className="font-mono text-xl font-semibold">{number}</span>
+          <span className="block font-sans text-base font-medium text-muted-foreground">{sub}</span>
+        </h1>
+        {badge}
+      </div>
+      {total !== undefined && (
+        <p>
+          <span className="block text-sm font-semibold text-muted-foreground">Total</span>
+          <span className="font-display text-3xl font-bold wrap-anywhere">
+            AED {formatAmount(total)}
+          </span>
+        </p>
+      )}
     </div>
   );
 }
@@ -75,7 +93,7 @@ function DocumentLink({ id, label }: { id: string; label: string }) {
     <Link
       to="/documents/$id"
       params={{ id }}
-      className="flex min-h-11 items-center font-semibold text-brand-blue underline underline-offset-4"
+      className="flex min-h-11 items-center font-semibold text-link underline underline-offset-4"
     >
       {label}
     </Link>
@@ -85,7 +103,7 @@ function DocumentLink({ id, label }: { id: string; label: string }) {
 const Back = () => (
   <Link
     to="/"
-    className="print-hidden inline-flex min-h-12 items-center gap-2 font-semibold text-brand-blue"
+    className="print-hidden inline-flex min-h-12 items-center gap-2 font-semibold text-link"
   >
     <ArrowLeft className="size-5" aria-hidden /> New document
   </Link>
@@ -101,8 +119,12 @@ function CreditNoteView({ id }: { id: string }) {
       {note === null && <p>That document isn't in your account.</p>}
       {note && (
         <>
-          <Heading title={`${creditNoteName(note.business)} ${note.number}`} sub={note.clientName} />
-          <div className="print-hidden rounded-lg border px-4 py-1">
+          <Heading
+            title={creditNoteName(note.business)}
+            number={note.number}
+            sub={note.clientName}
+          />
+          <div className="print-hidden rounded-lg border bg-card px-4 py-1">
             <DocumentLink id={note.invoiceId} label={`For invoice ${note.invoiceNumber}`} />
           </div>
           <SendByEmail doc={note} />
@@ -199,12 +221,14 @@ function DocumentView({ id }: { id: string }) {
     <main className={PAGE}>
       <Back />
       <Heading
-        title={`${HEADINGS[documentTitle(doc.kind, doc.business)]} ${doc.number}`}
+        title={HEADINGS[documentTitle(doc.kind, doc.business)]}
+        number={doc.number}
         sub={doc.clientName}
+        total={computeTotals(doc.items, doc.vatEnabled, doc.advance).total}
         badge={<StatusBadge status={status} />}
       />
       {hasLinks && (
-        <div className="print-hidden rounded-lg border border-orange bg-orange/5 px-4 py-1 text-sm font-medium">
+        <div className="print-hidden rounded-lg border bg-card px-4 py-1 text-sm font-medium">
           {approved && (
             <span className="block pt-2">Approved on {formatDate(quoteLink.issueDate)}.</span>
           )}
@@ -285,8 +309,8 @@ function DocumentView({ id }: { id: string }) {
       )}
 
       {doc.amendments && doc.amendments.length > 0 && (
-        <section aria-labelledby="history-heading" className="print-hidden space-y-2 rounded-lg border p-4">
-          <h2 id="history-heading" className="font-display text-lg font-bold text-navy dark:text-foreground">
+        <section aria-labelledby="history-heading" className="print-hidden space-y-2 rounded-xl border bg-card p-4">
+          <h2 id="history-heading" className="font-display text-lg font-bold">
             Amendment history
           </h2>
           <ol className="space-y-3 text-sm">

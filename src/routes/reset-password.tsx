@@ -81,8 +81,9 @@ function ResetPasswordPage() {
   const allowed = !recovery.failed && userId != null && userId === recovery.userId;
 
   return (
-    <main className="mx-auto max-w-md space-y-5 px-4 py-6">
-      <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">
+    <main className="mx-auto max-w-md px-4 py-6">
+      <div className="space-y-5 rounded-xl border bg-card p-4">
+      <h1 className="font-display text-2xl font-bold text-foreground">
         Set a new password
       </h1>
       {userId === undefined ? (
@@ -99,7 +100,7 @@ function ResetPasswordPage() {
           {field("repeat-password", "Type it again", repeat, setRepeat)}
           <p className="text-sm text-muted-foreground">At least 6 characters.</p>
           {error && (
-            <p role="alert" className="rounded-lg border border-orange bg-orange/5 p-3 text-sm">
+            <p role="alert" className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm">
               {error}
             </p>
           )}
@@ -118,6 +119,7 @@ function ResetPasswordPage() {
           </Button>
         </>
       )}
+      </div>
     </main>
   );
 }

@@ -85,12 +85,12 @@ function HelpPage() {
   return (
     <main className="mx-auto max-w-2xl space-y-6 px-4 py-6">
       <header className="space-y-1">
-        <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">Help</h1>
+        <h1 className="font-display text-2xl font-bold text-foreground">Help</h1>
         <p className="text-sm text-muted-foreground">Quick answers and support for SayBill.</p>
       </header>
 
-      <section aria-labelledby="contact-support" className="space-y-4 rounded-lg border p-4">
-        <h2 id="contact-support" className="font-display text-xl font-bold text-navy dark:text-foreground">
+      <section aria-labelledby="contact-support" className="space-y-4 rounded-xl border bg-card p-4">
+        <h2 id="contact-support" className="font-display text-xl font-bold text-foreground">
           Contact support
         </h2>
         <div className="flex flex-col gap-3 sm:flex-row">
@@ -107,7 +107,7 @@ function HelpPage() {
           Email:{" "}
           <a
             href={`mailto:${SUPPORT_EMAIL}?subject=SayBill%20support`}
-            className="font-semibold break-all text-brand-blue underline underline-offset-4"
+            className="font-semibold break-all text-link underline underline-offset-4"
           >
             {SUPPORT_EMAIL}
           </a>
@@ -116,17 +116,17 @@ function HelpPage() {
       </section>
 
       <section aria-labelledby="quick-answers" className="space-y-3">
-        <h2 id="quick-answers" className="font-display text-xl font-bold text-navy dark:text-foreground">
+        <h2 id="quick-answers" className="font-display text-xl font-bold text-foreground">
           Quick answers
         </h2>
-        {ANSWERS.map(({ question, answer }) => (
-          <details key={question} className="rounded-lg border">
-            <summary className="cursor-pointer p-4 font-semibold text-navy dark:text-foreground">
-              {question}
-            </summary>
-            <p className="px-4 pb-4 text-sm leading-6 text-muted-foreground">{answer}</p>
-          </details>
-        ))}
+        <div className="divide-y rounded-lg border bg-card">
+          {ANSWERS.map(({ question, answer }) => (
+            <details key={question}>
+              <summary className="cursor-pointer p-4 font-semibold">{question}</summary>
+              <p className="px-4 pb-4 text-sm leading-6 text-muted-foreground">{answer}</p>
+            </details>
+          ))}
+        </div>
       </section>
     </main>
   );

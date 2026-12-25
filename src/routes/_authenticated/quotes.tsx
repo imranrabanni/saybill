@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
-import { StatusBadge } from "@/components/status-badge";
+import { DocSummary } from "@/components/doc-summary";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
 import type { SavedDoc } from "@/lib/document";
@@ -35,42 +35,34 @@ function QuotesPage() {
 
   return (
     <main className="mx-auto max-w-2xl space-y-4 px-4 py-6">
-      <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">Quotes</h1>
+      <h1 className="font-display text-2xl font-bold text-foreground">Quotes</h1>
       {quotes?.length === 0 && (
-        <div className="space-y-3 rounded-lg border border-dashed p-4">
+        <div className="space-y-3 rounded-xl border border-dashed bg-card p-4">
           <p>No quotes yet. Describe a job on Home, then save it as a quote.</p>
           <Button asChild className="h-12 w-full text-base">
             <Link to="/">Describe a job</Link>
           </Button>
         </div>
       )}
-      <ul className="space-y-3">
+      <ul className="divide-y overflow-hidden rounded-lg border bg-card empty:hidden">
         {quotes?.map((doc) => {
           const invoice = documents?.find((other) => other.quoteId === doc.id);
           return (
-            <li key={doc.id} className="rounded-lg border p-4">
-              <div className="flex items-center justify-between gap-3">
-                <Link
-                  to="/documents/$id"
-                  params={{ id: doc.id }}
-                  className="flex min-h-11 items-center font-semibold text-brand-blue underline underline-offset-4"
-                >
-                  {doc.number}
-                </Link>
-                <StatusBadge status={invoice ? "Approved" : doc.cancelled ? "Cancelled" : "Open"} />
-              </div>
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="min-w-0 truncate font-semibold">{doc.clientName}</span>
-                <span className="shrink-0 font-bold tabular-nums text-navy dark:text-foreground">
-                  AED {formatAmount(computeTotals(doc.items, doc.vatEnabled, doc.advance).total)}
-                </span>
-              </div>
-              <p className="text-sm text-muted-foreground">Dated {formatDate(doc.issueDate)}</p>
+            <li key={doc.id} className="p-4">
+              <Link to="/documents/$id" params={{ id: doc.id }} className="block">
+                <DocSummary
+                  client={doc.clientName}
+                  number={doc.number}
+                  detail={`Dated ${formatDate(doc.issueDate)}`}
+                  total={computeTotals(doc.items, doc.vatEnabled, doc.advance).total}
+                  status={invoice ? "Approved" : doc.cancelled ? "Cancelled" : "Open"}
+                />
+              </Link>
               {invoice && (
                 <Link
                   to="/documents/$id"
                   params={{ id: invoice.id }}
-                  className="flex min-h-11 items-center font-semibold text-brand-blue underline underline-offset-4"
+                  className="mt-1 flex min-h-11 items-center font-semibold text-link underline underline-offset-4"
                 >
                   View {documentName(invoice)} {invoice.number}
                   {invoice.status === "draft" && " (draft)"}

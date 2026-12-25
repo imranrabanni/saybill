@@ -138,7 +138,7 @@ export function SignInCard() {
         {mode === "login" && (
           <button
             type="button"
-            className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-brand-blue underline underline-offset-4"
+            className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-link underline underline-offset-4"
             onClick={() => show("forgot")}
           >
             Forgot password?
@@ -154,12 +154,12 @@ export function SignInCard() {
   const messages = (
     <>
       {error && (
-        <p role="alert" className="rounded-lg border border-orange bg-orange/5 p-3 text-sm">
+        <p role="alert" className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm">
           {error}
         </p>
       )}
       {notice && (
-        <p role="status" className="rounded-lg border border-orange bg-orange/5 p-3 text-sm">
+        <p role="status" className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm">
           {notice}
         </p>
       )}
@@ -168,8 +168,8 @@ export function SignInCard() {
 
   if (mode === "forgot") {
     return (
-      <div className="space-y-5">
-        <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">
+      <div className="space-y-5 rounded-xl border bg-card p-4">
+        <h1 className="font-display text-2xl font-bold text-foreground">
           Reset your password
         </h1>
         <form
@@ -188,7 +188,7 @@ export function SignInCard() {
         <Button
           type="button"
           variant="link"
-          className="h-11 w-full text-base text-brand-blue underline"
+          className="h-11 w-full text-base text-link underline"
           onClick={() => show("login")}
         >
           Back to log in
@@ -198,14 +198,14 @@ export function SignInCard() {
   }
 
   return (
-    <div className="space-y-5">
-      <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">
+    <div className="space-y-4 rounded-xl border bg-card p-4">
+      <h1 className="font-display text-2xl font-bold text-foreground">
         {mode === "login" ? "Log in" : "Register"}
       </h1>
       <Tabs
         value={mode}
         onValueChange={(value) => show(value as Mode)}
-        className="space-y-4"
+        className="space-y-3"
       >
         <TabsList className="grid h-auto w-full grid-cols-2">
           <TabsTrigger value="login" className="h-11 text-base">

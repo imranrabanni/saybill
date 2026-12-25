@@ -23,11 +23,11 @@ interface Props {
 }
 
 const radio = (name: string, label: string, checked: boolean, onChange: () => void) => (
-  <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-md border px-2 text-sm font-semibold text-navy has-checked:border-brand-blue has-checked:bg-brand-blue/10 dark:text-foreground">
+  <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border bg-card px-2 text-sm font-semibold text-foreground has-checked:border-primary has-checked:bg-info-soft dark:text-foreground">
     <input
       type="radio"
       name={name}
-      className="size-4 shrink-0 accent-brand-blue"
+      className="size-4 shrink-0 accent-primary"
       checked={checked}
       onChange={onChange}
     />
@@ -101,10 +101,10 @@ export function CreditNoteForm({ invoice, onCreated, onCancel }: Props) {
         check();
       }}
     >
-      <h2 id="credit-heading" className="font-display text-xl font-bold text-navy dark:text-foreground">
+      <h2 id="credit-heading" className="font-display text-xl font-bold text-foreground">
         Credit note for {invoice.number}
       </h2>
-      <p className="rounded-lg border border-orange bg-orange/5 p-3 text-sm font-medium">
+      <p className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm font-medium">
         A tax credit note is due within 14 days of the event that reduces the amount.
       </p>
       <div role="radiogroup" aria-label="How much to credit" className="grid grid-cols-2 gap-2">
@@ -119,12 +119,12 @@ export function CreditNoteForm({ invoice, onCreated, onCancel }: Props) {
           const set = (next?: Omit<CreditChoice, "itemId">) =>
             setPicked(({ [id]: _old, ...rest }) => (next ? { ...rest, [id]: next } : rest));
           return (
-            <fieldset key={id} className="space-y-3 rounded-lg border p-4">
+            <fieldset key={id} className="space-y-3 rounded-lg border bg-card p-4">
               <legend className="sr-only">{line.item.description}</legend>
               <label className="flex min-h-11 cursor-pointer items-start gap-3">
                 <input
                   type="checkbox"
-                  className="mt-1 size-5 shrink-0 accent-brand-blue"
+                  className="mt-1 size-5 shrink-0 accent-primary"
                   checked={Boolean(choice)}
                   onChange={(event) =>
                     set(event.target.checked ? { by: "quantity", value: "" } : undefined)
@@ -164,7 +164,7 @@ export function CreditNoteForm({ invoice, onCreated, onCancel }: Props) {
       <Field id="creditReason" label="Reason (required)" multiline value={reason} onChange={setReason} />
 
       {plan && (
-        <dl className="space-y-1 rounded-lg border p-4 tabular-nums" data-testid="credit-totals">
+        <dl className="space-y-1 rounded-xl border bg-card p-4" data-testid="credit-totals">
           {[
             ["Original value", plan.originalValue],
             ["Corrected value", plan.correctedValue],
@@ -174,13 +174,13 @@ export function CreditNoteForm({ invoice, onCreated, onCancel }: Props) {
           ].map(([label, value]) => (
             <div key={label} className="flex justify-between gap-3 last:font-bold">
               <dt>{label}</dt>
-              <dd>AED {formatAmount(Number(value))}</dd>
+              <dd className="font-display">AED {formatAmount(Number(value))}</dd>
             </div>
           ))}
         </dl>
       )}
       {error && (
-        <p role="alert" className="rounded-lg border border-orange bg-orange/5 p-3 text-sm">
+        <p role="alert" className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm">
           {error}
         </p>
       )}
