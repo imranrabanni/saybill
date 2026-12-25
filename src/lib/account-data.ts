@@ -32,26 +32,47 @@ async function all<T>(
   }
 }
 
-async function loadRecords(): Promise<AccountRecords> {
+async function loadRecords(userId: string): Promise<AccountRecords> {
   const exact = { count: "exact" } as const;
   const [settings, documentRows, logoRows, linkRows, noteRows, counterRows] = await Promise.all([
-    supabase.from("business_settings").select("details").maybeSingle(),
+    supabase.from("business_settings").select("details").eq("user_id", userId).maybeSingle(),
     all((from, to) =>
-      supabase.from("documents").select("content", exact).order("position").range(from, to),
+      supabase
+        .from("documents")
+        .select("content", exact)
+        .eq("user_id", userId)
+        .order("position")
+        .range(from, to),
     ),
-    all((from, to) => supabase.from("logos").select("id, image", exact).order("id").range(from, to)),
+    all((from, to) =>
+      supabase
+        .from("logos")
+        .select("id, image", exact)
+        .eq("user_id", userId)
+        .order("id")
+        .range(from, to),
+    ),
     all((from, to) =>
       supabase
         .from("share_links")
         .select("document_id, token, switch_off_key", exact)
+        .eq("user_id", userId)
         .order("document_id")
         .range(from, to),
     ),
     all((from, to) =>
-      supabase.from("credit_notes").select("content", exact).order("position").range(from, to),
+      supabase
+        .from("credit_notes")
+        .select("content", exact)
+        .eq("user_id", userId)
+        .order("position")
+        .range(from, to),
     ),
-    supabase.from("document_counters").select("kind, last"),
+    supabase.from("document_counters").select("kind, last").eq("user_id", userId),
   ]);
+  // Another tab may have signed in as someone else while this was loading.
+  const { data: session } = await supabase.auth.getSession();
+  if (session.session?.user.id !== userId) throw new Error("The sign-in changed");
   if (settings.error) throw settings.error;
   if (counterRows.error) throw counterRows.error;
 
@@ -176,8 +197,8 @@ async function persist(userId: string, next: AccountRecords, previous: AccountRe
 export async function openAccount(userId: string): Promise<Account> {
   return {
     userId,
-    records: await loadRecords(),
-    reload: loadRecords,
+    records: await loadRecords(userId),
+    reload: () => loadRecords(userId),
     persist: (next, previous) => persist(userId, next, previous),
   };
 }

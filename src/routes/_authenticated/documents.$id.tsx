@@ -1,11 +1,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, FileMinus, FilePlus, Pencil, Send } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { useRecordsVersion } from "@/components/account";
 import { ApproveQuote } from "@/components/approve-quote";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CreditNoteForm } from "@/components/credit-note-form";
+import { InvoiceActions } from "@/components/invoice-actions";
 import { AdditionalInvoice, AmendInvoice } from "@/components/invoice-forms";
 import { PdfDocument } from "@/components/pdf-document";
 import { QuoteActions } from "@/components/quote-actions";
@@ -100,22 +102,27 @@ function DocumentLink({ id, label }: { id: string; label: string }) {
   );
 }
 
-const Back = () => (
-  <Link
-    to="/"
-    className="print-hidden inline-flex min-h-12 items-center gap-2 font-semibold text-link"
-  >
-    <ArrowLeft className="size-5" aria-hidden /> New document
-  </Link>
-);
+/** Back to the list the document belongs to. Credit notes belong with invoices. */
+function Back({ id }: { id: string }) {
+  const quote = id.startsWith("quote");
+  return (
+    <Link
+      to={quote ? "/quotes" : "/invoices"}
+      className="print-hidden inline-flex min-h-12 items-center gap-2 font-semibold text-link"
+    >
+      <ArrowLeft className="size-5" aria-hidden /> {quote ? "Quotes" : "Invoices"}
+    </Link>
+  );
+}
 
 function CreditNoteView({ id }: { id: string }) {
   // undefined while loading, null when the account doesn't have it
   const [note, setNote] = useState<CreditNote | null | undefined>(undefined);
-  useEffect(() => setNote(getCreditNote(id)), [id]);
+  const version = useRecordsVersion();
+  useLayoutEffect(() => setNote(getCreditNote(id)), [id, version]);
   return (
     <main className={PAGE}>
-      <Back />
+      <Back id={id} />
       {note === null && <p>That document isn't in your account.</p>}
       {note && (
         <>
@@ -156,7 +163,8 @@ function DocumentView({ id }: { id: string }) {
   const [form, setForm] = useState<"amend" | "credit" | "additional" | null>(null);
   const [issuing, setIssuing] = useState(false);
   const refresh = () => setData(load(id));
-  useEffect(() => setData(load(id)), [id]);
+  const version = useRecordsVersion();
+  useLayoutEffect(() => setData(load(id)), [id, version]);
 
   const open = (target: string) => void navigate({ to: "/documents/$id", params: { id: target } });
   const openInvoice = (invoice: SavedDoc) => {
@@ -180,7 +188,7 @@ function DocumentView({ id }: { id: string }) {
   if (!data || !doc) {
     return (
       <main className={PAGE}>
-        <Back />
+        <Back id={id} />
         {data && <p>That document isn't in your account.</p>}
       </main>
     );
@@ -219,7 +227,7 @@ function DocumentView({ id }: { id: string }) {
 
   return (
     <main className={PAGE}>
-      <Back />
+      <Back id={id} />
       <Heading
         title={HEADINGS[documentTitle(doc.kind, doc.business)]}
         number={doc.number}
@@ -282,6 +290,11 @@ function DocumentView({ id }: { id: string }) {
             onClose={() => setIssuing(false)}
             onConfirm={() => void issue()}
           />
+        </div>
+      )}
+      {invoice && !draft && (
+        <div className="print-hidden grid gap-3 empty:hidden sm:grid-cols-2">
+          <InvoiceActions doc={doc} onChange={refresh} onLink={refresh} />
         </div>
       )}
       {invoice && !draft && (

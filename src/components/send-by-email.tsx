@@ -54,7 +54,7 @@ export function SendByEmail({ doc, onIssued }: Props) {
   // What a draft invoice is waiting to do once the owner confirms issuing it.
   const [waiting, setWaiting] = useState<(() => void) | null>(null);
 
-  useEffect(() => setLink(loadShareLink(doc.id)), [doc.id]);
+  useEffect(() => setLink(loadShareLink(doc.id)), [doc]);
 
   /** Sending a draft invoice issues it first, after a confirm step. */
   const issued = (action: () => void) => {

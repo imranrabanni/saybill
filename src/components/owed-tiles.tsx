@@ -7,7 +7,7 @@ import { formatAmount } from "@/lib/money";
 export function OwedTiles({ invoices, today }: { invoices: SavedDoc[]; today: string }) {
   const tiles = [
     // Unpaid includes what is overdue.
-    { label: "Unpaid (includes overdue)", statuses: ["Unpaid", "Overdue"], overdue: false },
+    { label: "Unpaid", statuses: ["Unpaid", "Overdue"], overdue: false },
     { label: "Overdue", statuses: ["Overdue"], overdue: true },
   ];
   return (

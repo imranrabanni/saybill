@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { emptyDraft, invoiceStatus } from "@/lib/document";
+import { emptyDraft, invoiceStatus, matchesFilter } from "@/lib/document";
 import { isSafeReminder, reminderFacts, standardReminder } from "@/lib/reminder";
 import { getDocument, issueInvoice, saveDocument, setPaid } from "@/lib/storage";
 import { todayIso } from "@/lib/dates";
@@ -89,6 +89,20 @@ describe("payment reminder", () => {
       `${good} A late fee applies. Please pay tomorrow.`,
     ]) {
       expect(isSafeReminder(bad, facts)).toBe(false);
+    }
+  });
+});
+
+describe("invoice filters", () => {
+  it("counts overdue as unpaid, and shows drafts and credited under All only", () => {
+    expect(matchesFilter("Overdue", "unpaid")).toBe(true);
+    expect(matchesFilter("Unpaid", "overdue")).toBe(false);
+    expect(matchesFilter("Paid", "unpaid")).toBe(false);
+    for (const status of ["Draft", "Credited"] as const) {
+      expect(matchesFilter(status, undefined)).toBe(true);
+      for (const filter of ["unpaid", "overdue", "paid"] as const) {
+        expect(matchesFilter(status, filter)).toBe(false);
+      }
     }
   });
 });

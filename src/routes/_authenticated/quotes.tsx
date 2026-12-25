@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
+import { useRecordsVersion } from "@/components/account";
 import { DocSummary } from "@/components/doc-summary";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
@@ -30,7 +31,8 @@ export const Route = createFileRoute("/_authenticated/quotes")({
 function QuotesPage() {
   // Saved records are only readable after the page has loaded.
   const [documents, setDocuments] = useState<SavedDoc[] | null>(null);
-  useEffect(() => setDocuments(listDocuments()), []);
+  const version = useRecordsVersion();
+  useLayoutEffect(() => setDocuments(listDocuments()), [version]);
   const quotes = documents?.filter((doc) => doc.kind === "quote");
 
   return (

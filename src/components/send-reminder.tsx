@@ -18,7 +18,16 @@ const isEmail = (value: string) => z.string().email().safeParse(value.trim()).su
 const ASK_EMAIL = "Enter the customer's email address.";
 
 /** "Send reminder" button, then the message to check, open in the email app or copy. */
-export function SendReminder({ doc }: { doc: SavedDoc }) {
+export function SendReminder({
+  doc,
+  compact = false,
+  onLink,
+}: {
+  doc: SavedDoc;
+  compact?: boolean;
+  /** Called once the invoice has its online link. */
+  onLink?: () => void;
+}) {
   const write = useServerFn(writeReminderText);
   const getShareLink = useShareLink();
   const [open, setOpen] = useState(false);
@@ -55,6 +64,7 @@ export function SendReminder({ doc }: { doc: SavedDoc }) {
         doc.business.name,
       );
       setMessage(body);
+      onLink?.();
       if (isEmail(email)) openEmail(body);
     } catch (error) {
       console.error(error);
@@ -65,7 +75,11 @@ export function SendReminder({ doc }: { doc: SavedDoc }) {
 
   if (!open) {
     return (
-      <Button className="h-12 text-base" onClick={() => void start()}>
+      <Button
+        variant={compact ? "outline" : "default"}
+        className={compact ? "h-10" : "h-12 text-base"}
+        onClick={() => void start()}
+      >
         <Bell aria-hidden /> Send reminder
       </Button>
     );
@@ -83,7 +97,7 @@ export function SendReminder({ doc }: { doc: SavedDoc }) {
   return (
     <form
       noValidate
-      className="space-y-3 border-t pt-3 sm:col-span-2"
+      className="w-full space-y-3 border-t pt-3 sm:col-span-2"
       onSubmit={(event) => {
         event.preventDefault();
         if (!isEmail(email)) setEmailError(ASK_EMAIL);

@@ -33,11 +33,6 @@ function AuthPage() {
           Speak the job in your own language and get a VAT invoice in English.
         </p>
       </header>
-      <section aria-label="What SayBill does" className="rounded-lg bg-info-soft px-3 py-2 text-info">
-        <p className="text-sm">
-          Turn an approved quote into a tax invoice, and track what is unpaid.
-        </p>
-      </section>
       <SignInCard />
     </main>
   );

@@ -101,6 +101,16 @@ export const isFullyCredited = (doc: Priced) =>
 export const counts = (doc: Pick<SavedDoc, "kind" | "status" | "cancelled">) =>
   doc.kind === "quote" ? !doc.cancelled : doc.status === "issued";
 
+export type InvoiceFilter = "unpaid" | "overdue" | "paid";
+
+/** The Invoices list's chips. Unpaid includes overdue; drafts and credited show under All only. */
+export function matchesFilter(status: InvoiceStatus, filter: InvoiceFilter | undefined): boolean {
+  if (filter === "unpaid") return status === "Unpaid" || status === "Overdue";
+  if (filter === "overdue") return status === "Overdue";
+  if (filter === "paid") return status === "Paid";
+  return true;
+}
+
 /** Overdue means unpaid and past the due date; on the due date itself it is still just unpaid. */
 export function invoiceStatus(
   doc: Priced & Pick<SavedDoc, "paid" | "dueDate" | "status">,

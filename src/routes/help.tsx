@@ -95,7 +95,7 @@ function HelpPage() {
         </h2>
         <div className="flex flex-col gap-3 sm:flex-row">
           <Button asChild className="h-14 w-full text-base sm:w-auto sm:px-6">
-            <a href={`mailto:${SUPPORT_EMAIL}?subject=SayBill%20support`}>Contact support</a>
+            <a href={`mailto:${SUPPORT_EMAIL}?subject=SayBill%20support`}>Email us</a>
           </Button>
           <Button asChild variant="secondary" className="h-14 w-full text-base sm:w-auto sm:px-6">
             <a href={WHATSAPP_URL} target="_blank" rel="noreferrer">

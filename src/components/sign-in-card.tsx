@@ -199,9 +199,6 @@ export function SignInCard() {
 
   return (
     <div className="space-y-4 rounded-xl border bg-card p-4">
-      <h1 className="font-display text-2xl font-bold text-foreground">
-        {mode === "login" ? "Log in" : "Register"}
-      </h1>
       <Tabs
         value={mode}
         onValueChange={(value) => show(value as Mode)}

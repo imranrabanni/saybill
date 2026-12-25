@@ -1,17 +1,22 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check, Undo2 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { useLayoutEffect, useState } from "react";
 
+import { useRecordsVersion } from "@/components/account";
 import { AskInvoices } from "@/components/ask-invoices";
 import { DocSummary } from "@/components/doc-summary";
+import { InvoiceActions } from "@/components/invoice-actions";
 import { OwedTiles } from "@/components/owed-tiles";
-import { SendReminder } from "@/components/send-reminder";
 import { Button } from "@/components/ui/button";
 import { formatDate, todayIso } from "@/lib/dates";
-import { amountDue, invoiceStatus, type SavedDoc } from "@/lib/document";
+import {
+  amountDue,
+  invoiceStatus,
+  matchesFilter,
+  type InvoiceFilter,
+  type SavedDoc,
+} from "@/lib/document";
 import { computeTotals, formatAmount } from "@/lib/money";
-import { committed, listDocuments, saveFailedMessage, setPaid } from "@/lib/storage";
+import { listDocuments } from "@/lib/storage";
 
 const TITLE = "Invoices — SayBill";
 const DESCRIPTION = "See which invoices are paid, unpaid or overdue.";
@@ -28,28 +33,32 @@ export const Route = createFileRoute("/_authenticated/invoices")({
       { name: "robots", content: "noindex" },
     ],
   }),
+  validateSearch: (search: Record<string, unknown>): { show?: InvoiceFilter } => {
+    const show = search["show"];
+    return show === "unpaid" || show === "overdue" || show === "paid" ? { show } : {};
+  },
   component: InvoicesPage,
 });
+
+const CHIPS: { label: string; show?: InvoiceFilter }[] = [
+  { label: "All" },
+  { label: "Unpaid", show: "unpaid" },
+  { label: "Overdue", show: "overdue" },
+  { label: "Paid", show: "paid" },
+];
 
 const loadInvoices = () => listDocuments().filter((doc) => doc.kind === "invoice");
 
 function InvoicesPage() {
+  const { show } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const version = useRecordsVersion();
   // Saved records are only readable after the page has loaded.
   const [invoices, setInvoices] = useState<SavedDoc[] | null>(null);
-  useEffect(() => setInvoices(loadInvoices()), []);
+  useLayoutEffect(() => setInvoices(loadInvoices()), [version]);
+  const refresh = () => setInvoices(loadInvoices());
   const today = todayIso();
-
-  const mark = async (id: string, paid: boolean) => {
-    try {
-      setPaid(id, paid);
-      setInvoices(loadInvoices());
-      await committed();
-    } catch (error) {
-      console.error(error);
-      toast.error(saveFailedMessage());
-      setInvoices(loadInvoices());
-    }
-  };
+  const shown = invoices?.filter((doc) => matchesFilter(invoiceStatus(doc, today), show));
 
   return (
     <main className="mx-auto max-w-2xl space-y-4 px-4 py-6">
@@ -66,60 +75,61 @@ function InvoicesPage() {
             </Button>
           </div>
         )}
+        {invoices && invoices.length > 0 && (
+          <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
+            {CHIPS.map((chip) => (
+              <Button
+                key={chip.label}
+                variant={chip.show === show ? "default" : "outline"}
+                aria-pressed={chip.show === show}
+                className="h-10 rounded-full px-4"
+                onClick={() =>
+                  void navigate({ search: chip.show ? { show: chip.show } : {}, replace: true })
+                }
+              >
+                {chip.label}
+              </Button>
+            ))}
+          </div>
+        )}
+        {invoices && invoices.length > 0 && shown?.length === 0 && (
+          <p className="rounded-xl border border-dashed bg-card p-4 text-sm text-muted-foreground">
+            No {show} invoices.
+          </p>
+        )}
         <ul className="divide-y overflow-hidden rounded-lg border bg-card empty:hidden">
-          {invoices?.map((doc) => {
+          {shown?.map((doc) => {
             const status = invoiceStatus(doc, today);
             const total = computeTotals(doc.items, doc.vatEnabled, doc.advance).total;
             return (
-              <li key={doc.id} className="space-y-3 p-4">
-                <div className="space-y-1">
-                  <Link to="/documents/$id" params={{ id: doc.id }} className="block">
-                    <DocSummary
-                      client={doc.clientName}
-                      number={doc.number}
-                      detail={doc.dueDate ? `Due ${formatDate(doc.dueDate)}` : "No due date"}
-                      total={total}
-                      status={status}
-                    />
-                  </Link>
-                  {(doc.credited ?? 0) > 0 && (
-                    <p className="text-sm font-medium">
-                      Credited AED {formatAmount(doc.credited ?? 0)}
-                      {(status === "Unpaid" || status === "Overdue") &&
-                        `, AED ${formatAmount(amountDue(doc))} left to pay`}
-                    </p>
+              <li key={doc.id} className="px-4 py-3">
+                <Link to="/documents/$id" params={{ id: doc.id }} className="block">
+                  <DocSummary
+                    client={doc.clientName}
+                    number={doc.number}
+                    detail={doc.dueDate ? `Due ${formatDate(doc.dueDate)}` : "No due date"}
+                    total={total}
+                    status={status}
+                  />
+                </Link>
+                {(doc.credited ?? 0) > 0 && (
+                  <p className="mt-1 text-sm font-medium">
+                    Credited AED {formatAmount(doc.credited ?? 0)}
+                    {(status === "Unpaid" || status === "Overdue") &&
+                      `, AED ${formatAmount(amountDue(doc))} left to pay`}
+                  </p>
+                )}
+                <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
+                  {status === "Draft" ? (
+                    <Button asChild variant="outline" className="h-10">
+                      <Link to="/documents/$id" params={{ id: doc.id }}>
+                        Review and issue
+                      </Link>
+                    </Button>
+                  ) : (
+                    <InvoiceActions doc={doc} onChange={refresh} compact />
                   )}
                 </div>
-                {status === "Draft" ? (
-                  <Button asChild variant="outline" className="h-12 w-full text-base">
-                    <Link to="/documents/$id" params={{ id: doc.id }}>
-                      Review and issue
-                    </Link>
-                  </Button>
-                ) : status === "Credited" ? null : (
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {status === "Paid" ? (
-                      <Button
-                        variant="outline"
-                        className="h-12 text-base"
-                        onClick={() => void mark(doc.id, false)}
-                      >
-                        <Undo2 aria-hidden /> Mark as unpaid
-                      </Button>
-                    ) : (
-                      <>
-                        <Button
-                          variant="secondary"
-                          className="h-12 text-base"
-                          onClick={() => void mark(doc.id, true)}
-                        >
-                          <Check aria-hidden /> Mark as paid
-                        </Button>
-                        <SendReminder doc={doc} />
-                      </>
-                    )}
-                  </div>
-                )}
               </li>
             );
           })}

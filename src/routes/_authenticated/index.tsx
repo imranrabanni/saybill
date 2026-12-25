@@ -2,10 +2,12 @@ import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronRight, FileText, LoaderCircle } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
 
+import { useRecordsVersion } from "@/components/account";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DocSummary } from "@/components/doc-summary";
 import { DraftEditor } from "@/components/draft-editor";
 import { JobInputButtons } from "@/components/job-input-buttons";
@@ -82,13 +84,16 @@ function Home() {
   const latestText = useRef("");
   latestText.current = state?.text ?? "";
 
-  useEffect(() => {
-    setState(loadDraft());
+  const [discarding, setDiscarding] = useState(false);
+  const version = useRecordsVersion();
+
+  useLayoutEffect(() => setState(loadDraft()), []);
+  useLayoutEffect(() => {
     setDocuments(listDocuments());
     const business = loadBusiness();
     setNeedsDetails(!business.name.trim());
     setTaxRegistered(business.trn.trim() !== "");
-  }, []);
+  }, [version]);
 
   useEffect(() => {
     if (state) storeDraft(state);
@@ -195,6 +200,17 @@ function Home() {
           if (saveCheck) void save(saveCheck.kind, true);
         }}
       />
+      <ConfirmDialog
+        open={discarding}
+        title="Discard this draft?"
+        description="The details in this preview will be cleared. The words in the job box stay."
+        confirmLabel="Discard"
+        onClose={() => setDiscarding(false)}
+        onConfirm={() => {
+          setFailed("");
+          setState((current) => current && { ...current, draft: null });
+        }}
+      />
       <main className="mx-auto max-w-2xl space-y-4 px-4 py-4">
         {needsDetails && (
           <p className="rounded-xl border border-warning/40 bg-warning-soft p-4 text-sm">
@@ -281,10 +297,7 @@ function Home() {
               taxRegistered={taxRegistered}
               onChange={(draft) => setState({ ...state, draft })}
               onSave={(kind) => void save(kind)}
-              onDiscard={() => {
-                setFailed("");
-                setState({ ...state, draft: null });
-              }}
+              onDiscard={() => setDiscarding(true)}
             />
           </div>
         )}

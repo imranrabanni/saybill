@@ -39,6 +39,52 @@ export interface Account {
 let account: Account | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 let writes: Promise<void>[] = [];
+let pending = 0; // writes not yet saved
+let revision = 0; // moves on every write
+let latestRefresh = 0;
+let version = 0; // moves when the database's records replace what is held
+const listeners = new Set<() => void>();
+
+/** Lets a page read again when the records held change underneath it. */
+export function subscribeRecords(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export const recordsVersion = () => version;
+
+// The database returns fields in its own order, so compare with the keys sorted.
+const fingerprint = (value: unknown) =>
+  JSON.stringify(value, (_key, item: unknown) =>
+    item && typeof item === "object" && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
+      : item,
+  );
+
+function replaceRecords(owner: Account, records: AccountRecords) {
+  if (fingerprint(records) === fingerprint(owner.records)) return;
+  owner.records = records;
+  version++;
+  listeners.forEach((listener) => listener());
+}
+
+/**
+ * Reads the records again without clearing what is on screen. The result is dropped if anything
+ * was written meanwhile, or the sign-in changed, so it never undoes a change being saved.
+ */
+export async function refreshAccount(): Promise<void> {
+  const owner = account;
+  if (!owner) return;
+  const mine = ++latestRefresh;
+  await queue;
+  if (pending > 0) return; // the next page reads again
+  const started = revision;
+  const records = await owner.reload();
+  if (account !== owner || revision !== started || mine !== latestRefresh) return;
+  replaceRecords(owner, records);
+}
 
 /** null means nobody is signed in: there are no records to read or write. */
 export function setAccount(next: Account | null) {
@@ -84,11 +130,15 @@ function write(slot: Slot, value: unknown) {
   const previous = owner.records;
   const next = { ...previous, [slot]: value } as AccountRecords;
   owner.records = next;
+  revision++;
+  pending++;
   // One at a time, so a change never reaches the database before the record it changes.
   const saved = queue.then(() => owner.persist(next, previous)).catch(async (error: unknown) => {
     // Show what the database really holds, so trying again uses the right numbers.
-    owner.records = await owner.reload().catch(() => previous);
+    replaceRecords(owner, await owner.reload().catch(() => previous));
     throw error;
+  }).finally(() => {
+    pending--;
   });
   queue = saved.catch(() => undefined);
   saved.catch(() => undefined);
