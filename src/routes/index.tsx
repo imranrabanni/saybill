@@ -21,6 +21,7 @@ import {
 import { extractJobDetails } from "@/lib/extract.functions";
 import { addToDescription, MAX_DESCRIPTION_LENGTH, UNREADABLE } from "@/lib/media-input";
 import { computeTotals, formatAmount } from "@/lib/money";
+import { jobTextDirection } from "@/lib/voice-script";
 import {
   listDocuments,
   loadBusiness,
@@ -161,7 +162,7 @@ function Home() {
             id="job"
             rows={5}
             maxLength={MAX_DESCRIPTION_LENGTH}
-            dir="auto"
+            dir={jobTextDirection(state?.text ?? "")}
             disabled={!state}
             value={state?.text ?? ""}
             onChange={(event) =>
