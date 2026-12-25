@@ -56,7 +56,7 @@ export function PdfDocument({ doc }: { doc: SavedDoc }) {
           const canvas = document.createElement("canvas");
           canvas.width = Math.floor(viewport.width);
           canvas.height = Math.floor(viewport.height);
-          canvas.className = "print-page block h-auto w-full border shadow-sm mb-4";
+          canvas.className = "print-page block h-auto w-full border bg-white shadow-sm mb-4";
           canvas.setAttribute("role", "img");
           canvas.setAttribute("aria-label", `${doc.number}, page ${n}`);
           await page.render({ canvas, viewport }).promise;

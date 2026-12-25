@@ -66,7 +66,7 @@ function DocumentView({ id }: { id: string }) {
         {doc === null && <p>That document isn't saved in this browser.</p>}
         {doc && (
           <>
-            <h1 className="print-hidden font-display text-2xl font-bold text-navy">
+            <h1 className="print-hidden font-display text-2xl font-bold text-navy dark:text-foreground">
               {HEADINGS[documentTitle(doc.kind, doc.business)]} {doc.number}
               <span className="block font-sans text-base font-medium text-muted-foreground">
                 {doc.clientName}

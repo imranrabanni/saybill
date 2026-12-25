@@ -140,7 +140,7 @@ function Home() {
             if (state?.text.trim()) read.mutate(state.text);
           }}
         >
-          <h1 className="font-display text-2xl font-bold text-navy">
+          <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">
             <label htmlFor="job">Describe the job</label>
           </h1>
           <Textarea
@@ -199,7 +199,7 @@ function Home() {
 
         {documents.length > 0 && (
           <section aria-labelledby="saved-heading" className="space-y-3">
-            <h2 id="saved-heading" className="font-display text-xl font-bold text-navy">
+            <h2 id="saved-heading" className="font-display text-xl font-bold text-navy dark:text-foreground">
               Saved
             </h2>
             <ul className="divide-y rounded-lg border">
@@ -216,7 +216,7 @@ function Home() {
                         {doc.number} · {formatDate(doc.issueDate)}
                       </span>
                     </span>
-                    <span className="shrink-0 font-bold tabular-nums text-navy">
+                    <span className="shrink-0 font-bold tabular-nums text-navy dark:text-foreground">
                       AED{" "}
                       {formatAmount(
                         computeTotals(doc.items, doc.vatEnabled, doc.advance).total,

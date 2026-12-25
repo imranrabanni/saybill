@@ -28,7 +28,7 @@ export function Field({ id, label, value, onChange, error, multiline, ...input }
   const errorClass = error ? "border-2 border-orange bg-orange/5" : "";
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-semibold text-navy">
+      <label htmlFor={id} className="block text-sm font-semibold text-navy dark:text-foreground">
         {label}
       </label>
       {multiline ? (

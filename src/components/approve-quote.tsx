@@ -84,7 +84,7 @@ export function ApproveQuote({ quote, onApproved }: Props) {
         create();
       }}
     >
-      <h2 id="approve-heading" className="font-display text-lg font-bold text-navy">
+      <h2 id="approve-heading" className="font-display text-lg font-bold text-navy dark:text-foreground">
         Approve {quote.number}
       </h2>
       <p className="text-sm">

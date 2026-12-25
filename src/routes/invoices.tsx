@@ -56,7 +56,7 @@ function InvoicesPage() {
     <>
       <AppHeader />
       <main className="mx-auto max-w-2xl space-y-4 px-4 py-6">
-        <h1 className="font-display text-2xl font-bold text-navy">Invoices</h1>
+        <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">Invoices</h1>
         {invoices?.length === 0 && <p>No invoices yet.</p>}
         <ul className="space-y-3">
           {invoices?.map((doc) => {
@@ -81,7 +81,7 @@ function InvoicesPage() {
                   </div>
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="min-w-0 truncate font-semibold">{doc.clientName}</span>
-                    <span className="shrink-0 font-bold tabular-nums text-navy">
+                    <span className="shrink-0 font-bold tabular-nums text-navy dark:text-foreground">
                       AED {formatAmount(total)}
                     </span>
                   </div>

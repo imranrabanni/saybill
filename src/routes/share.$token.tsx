@@ -48,7 +48,7 @@ function SharedPage() {
       <main className="mx-auto max-w-2xl space-y-4 px-4 py-6 print:m-0 print:max-w-none print:space-y-0 print:p-0">
         {doc ? (
           <>
-            <h1 className="print-hidden font-display text-2xl font-bold text-navy">
+            <h1 className="print-hidden font-display text-2xl font-bold text-navy dark:text-foreground">
               {documentName(doc)} {doc.number}
               <span className="block font-sans text-base font-medium text-muted-foreground">
                 From {doc.business.name}
@@ -57,7 +57,7 @@ function SharedPage() {
             <PdfDocument doc={doc} />
           </>
         ) : data ? (
-          <h1 className="font-display text-2xl font-bold text-navy">
+          <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">
             This link is no longer available.
           </h1>
         ) : isError ? (

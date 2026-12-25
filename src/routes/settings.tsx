@@ -6,6 +6,12 @@ import { AppHeader } from "@/components/app-header";
 import { Field } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import type { Business } from "@/lib/document";
+import {
+  DEFAULT_APPEARANCE,
+  loadAppearance,
+  saveAppearance,
+  type Appearance,
+} from "@/lib/appearance";
 import { loadBusiness, SAMPLE_BUSINESS, saveBusiness, usesSampleDetails } from "@/lib/storage";
 import { ENGLISH_HINT, isEnglishText, toLatin } from "@/lib/text";
 
@@ -27,6 +33,12 @@ export const Route = createFileRoute("/settings")({
 });
 
 type TextKey = Exclude<keyof Business, "logo">;
+
+const APPEARANCES: { value: Appearance; label: string }[] = [
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+  { value: "system", label: "System default" },
+];
 
 const BUSINESS_FIELDS: [TextKey, string][] = [
   ["name", "Business name"],
@@ -66,8 +78,12 @@ async function readLogo(file: File): Promise<string> {
 
 function SettingsPage() {
   const [business, setBusiness] = useState<Business | null>(null);
+  const [appearance, setAppearance] = useState<Appearance>(DEFAULT_APPEARANCE);
 
-  useEffect(() => setBusiness(loadBusiness()), []);
+  useEffect(() => {
+    setBusiness(loadBusiness());
+    setAppearance(loadAppearance());
+  }, []);
 
   const set = (key: keyof Business, value: string) =>
     setBusiness((current) => current && { ...current, [key]: value });
@@ -100,11 +116,37 @@ function SettingsPage() {
     <>
       <AppHeader />
       <main className="mx-auto max-w-2xl px-4 py-6">
-        <h1 className="font-display text-2xl font-bold text-navy">Business settings</h1>
+        <h1 className="font-display text-2xl font-bold text-navy dark:text-foreground">Business settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Shown on documents you save from now on. Kept in this browser; a copy goes online only
           with documents you send by link.
         </p>
+        <fieldset className="mt-6 space-y-3">
+          <legend className="font-display text-lg font-bold text-navy dark:text-foreground">
+            Appearance
+          </legend>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {APPEARANCES.map(({ value, label }) => (
+              <label
+                key={value}
+                className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-md border px-3 text-sm font-semibold text-navy dark:text-foreground has-checked:border-brand-blue has-checked:bg-brand-blue/10 dark:text-foreground"
+              >
+                <input
+                  type="radio"
+                  name="appearance"
+                  value={value}
+                  className="size-4 shrink-0 accent-brand-blue"
+                  checked={appearance === value}
+                  onChange={() => {
+                    setAppearance(value);
+                    saveAppearance(value);
+                  }}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         {business && (
           <form
             className="mt-6 space-y-8"
@@ -157,7 +199,7 @@ function SettingsPage() {
 
             <div className="space-y-4">
               <div className="space-y-2">
-                <span className="block text-sm font-semibold text-navy">Logo</span>
+                <span className="block text-sm font-semibold text-navy dark:text-foreground">Logo</span>
                 {business.logo && (
                   <img
                     src={business.logo}
@@ -192,7 +234,7 @@ function SettingsPage() {
             </div>
 
             <div className="space-y-4">
-              <h2 className="font-display text-lg font-bold text-navy">Bank details</h2>
+              <h2 className="font-display text-lg font-bold text-navy dark:text-foreground">Bank details</h2>
               {fields(BANK_FIELDS, business)}
             </div>
 
