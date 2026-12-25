@@ -129,6 +129,14 @@ describe("credit notes", () => {
     expect(() => credit(id, "1")).toThrow();
   });
 
+  it("cannot credit one line twice in the same note", () => {
+    const id = issuedInvoice();
+    const line = { itemId: "a", by: "amount" as const, value: "1000" };
+    expect(() =>
+      createCreditNote(id, { reason: "Twice", choices: [line, line], today: "2026-12-26" }),
+    ).toThrow("only be credited once");
+  });
+
   it("is only for issued invoices", () => {
     const { id } = saveDocument("invoice", draft, business);
     expect(() => credit(id, "1")).toThrow();

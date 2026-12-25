@@ -2,7 +2,7 @@
 // to the database (account-data.ts). Only the unsaved draft is kept in this browser.
 // Only call these in the browser.
 import { describeChanges } from "./changes";
-import { creditNoteNumber, planCredit, type CreditChoice, type CreditNote } from "./credit";
+import { buildCreditNote, type CreditChoice, type CreditNote } from "./credit";
 import { isIsoDate } from "./dates";
 import {
   findIssues,
@@ -17,7 +17,6 @@ import {
   type Draft,
   type SavedDoc,
 } from "./document";
-import { ENGLISH_HINT, isEnglishText } from "./text";
 
 const DRAFT_KEY = "saybill.draft";
 
@@ -286,13 +285,13 @@ function unapprovedQuote(id: string): SavedDoc {
   return quote;
 }
 
-/** Switch off its share link first: that needs the server. */
+/** The database switches its online link off with it. */
 export function cancelQuote(id: string) {
   unapprovedQuote(id);
   replaceDocument(id, (doc) => ({ ...doc, cancelled: true }));
 }
 
-/** Switch off its share link first. Its number stays used. */
+/** Its number stays used. Its online link is switched off too. */
 export function deleteQuote(id: string) {
   unapprovedQuote(id);
   const data = loadData();
@@ -342,35 +341,17 @@ export function getCreditNote(id: string): CreditNote | null {
   return note ? expand(note, data.logos) : null;
 }
 
-/** Locked from the moment it is made. */
+/** Locked from the moment it is made. The server works the figures out again before saving. */
 export function createCreditNote(
   invoiceId: string,
-  { reason, choices, today }: { reason: string; choices: "full" | CreditChoice[]; today: string },
+  input: { reason: string; choices: "full" | CreditChoice[]; today: string },
 ): CreditNote {
-  const invoice = issuedInvoice(invoiceId);
-  if (!reason.trim()) throw new Error("Give the reason for the credit note.");
-  if (!isEnglishText(reason)) throw new Error(ENGLISH_HINT);
+  issuedInvoice(invoiceId);
   const data = loadData();
   const stored = data.documents.find((doc) => doc.id === invoiceId);
   if (!stored) throw new Error("Invoice not found");
   const earlier = data.creditNotes.filter((note) => note.invoiceId === invoiceId);
-  const note: StoredCreditNote = {
-    ...planCredit(invoice, earlier, choices),
-    id: `credit-${invoiceId.split("-")[1]}-${earlier.length + 1}`,
-    kind: "creditNote",
-    number: creditNoteNumber(stored.business.name, stored.number, earlier.length + 1),
-    invoiceId,
-    invoiceNumber: stored.number,
-    invoiceDate: stored.issueDate,
-    issueDate: today,
-    reason: reason.trim(),
-    clientName: stored.clientName,
-    clientAddress: stored.clientAddress,
-    clientContact: stored.clientContact,
-    clientEmail: stored.clientEmail,
-    ...(stored.clientTrn ? { clientTrn: stored.clientTrn } : {}),
-    business: stored.business,
-  };
+  const note: StoredCreditNote = buildCreditNote(stored, earlier, input);
   write("data", { ...data, creditNotes: [...data.creditNotes, note] } satisfies Data);
   return expand(note, data.logos);
 }

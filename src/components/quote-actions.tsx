@@ -1,5 +1,4 @@
-// Cancel or delete a quote that hasn't been approved. Both switch off its online link first.
-import { useServerFn } from "@tanstack/react-start";
+// Cancel or delete a quote that hasn't been approved. The database switches its link off too.
 import { Ban, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -7,7 +6,6 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import type { SavedDoc } from "@/lib/document";
-import { switchOffShareLink } from "@/lib/share.functions";
 import {
   cancelQuote,
   committed,
@@ -24,20 +22,16 @@ interface Props {
 }
 
 export function QuoteActions({ quote, onCancelled, onDeleted }: Props) {
-  const switchOff = useServerFn(switchOffShareLink);
   const [asking, setAsking] = useState<"cancel" | "delete" | null>(null);
   const [busy, setBusy] = useState(false);
 
   const act = async (action: "cancel" | "delete") => {
     setBusy(true);
     try {
-      const link = loadShareLink(quote.id);
-      if (link) {
-        await switchOff({ data: link });
-        removeShareLink(quote.id);
-      }
       if (action === "cancel") cancelQuote(quote.id);
       else deleteQuote(quote.id);
+      // Forget any link this screen knew about.
+      if (loadShareLink(quote.id)) removeShareLink(quote.id);
       await committed();
       toast.success(`${quote.number} ${action === "cancel" ? "cancelled" : "deleted"}`);
       if (action === "cancel") onCancelled();

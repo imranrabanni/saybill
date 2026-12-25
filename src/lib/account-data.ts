@@ -3,6 +3,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 
+import { saveCreditNote } from "./credit.functions";
 import type { Business } from "./document";
 import type {
   Account,
@@ -133,16 +134,25 @@ async function persist(userId: string, next: AccountRecords, previous: AccountRe
     const earlier = new Set(previous.data.creditNotes.map((note) => note.id));
     for (const note of next.data.creditNotes) {
       if (earlier.has(note.id)) continue;
-      const content = note as unknown as NonNullable<Json>;
-      check(await supabase.from("credit_notes").insert({ user_id: userId, id: note.id, content }));
+      await saveCreditNote({
+        data: {
+          ownerId: userId,
+          id: note.id,
+          invoiceId: note.invoiceId,
+          reason: note.reason,
+          issueDate: note.issueDate,
+          lines: note.lines.map(({ itemId, quantity, net }) => ({ itemId, quantity, net })),
+        },
+      });
     }
   }
 
   if (next.links !== previous.links) {
     for (const [documentId, link] of Object.entries(next.links)) {
       if (previous.links[documentId] === link) continue;
+      // A plain insert: a link made on another screen is never replaced and left online.
       check(
-        await supabase.from("share_links").upsert({
+        await supabase.from("share_links").insert({
           user_id: userId,
           document_id: documentId,
           token: link.token,

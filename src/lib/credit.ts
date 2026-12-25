@@ -1,6 +1,7 @@
 // Credit notes against issued invoices, in whole fils. A line can never give back more than it
 // has left, so all the notes on an invoice together can never take it below zero.
 import type { Business, SavedDoc, DraftItem } from "./document";
+import { ENGLISH_HINT, isEnglishText } from "./text";
 import { formatAmount, lineVats, netAmount, parseAmount, parseQuantity } from "./money";
 
 export interface CreditLine {
@@ -57,7 +58,9 @@ export interface CreditableLine {
 
 type Earlier = Pick<CreditNote, "lines" | "difference">[];
 
-export function creditableLines(invoice: SavedDoc, earlier: Earlier): CreditableLine[] {
+type Credited = Pick<SavedDoc, "items" | "vatEnabled">;
+
+export function creditableLines(invoice: Credited, earlier: Earlier): CreditableLine[] {
   const vats = invoice.vatEnabled ? lineVats(invoice.items) : [];
   const done = earlier.flatMap((note) => note.lines);
   return invoice.items.map((item, index) => {
@@ -117,7 +120,11 @@ function creditLine(line: CreditableLine, choice: CreditChoice | "all"): CreditL
 }
 
 /** The lines and figures of the next credit note, or an Error saying what to change. */
-export function planCredit(invoice: SavedDoc, earlier: Earlier, choices: "full" | CreditChoice[]) {
+export function planCredit(invoice: Credited, earlier: Earlier, choices: "full" | CreditChoice[]) {
+  // A line named twice would be measured against what is left twice.
+  if (choices !== "full" && new Set(choices.map((c) => c.itemId)).size !== choices.length) {
+    throw new Error("Each line can only be credited once on a credit note.");
+  }
   const available = creditableLines(invoice, earlier).filter(
     (line) => line.netLeft > 0 || line.vatLeft > 0,
   );
@@ -144,6 +151,47 @@ export function planCredit(invoice: SavedDoc, earlier: Earlier, choices: "full" 
     difference,
     correctedValue: originalValue - difference,
     vat: lines.reduce((sum, line) => sum + line.vat, 0),
+  };
+}
+
+type CreditedInvoice<B> = Credited &
+  Pick<
+    SavedDoc,
+    | "id"
+    | "number"
+    | "issueDate"
+    | "clientName"
+    | "clientAddress"
+    | "clientContact"
+    | "clientEmail"
+    | "clientTrn"
+  > & { business: B };
+
+/** The next credit note on an invoice, every figure worked out from the invoice itself. */
+export function buildCreditNote<B extends { name: string }>(
+  invoice: CreditedInvoice<B>,
+  earlier: Earlier,
+  { reason, choices, today }: { reason: string; choices: "full" | CreditChoice[]; today: string },
+): Omit<CreditNote, "business"> & { business: B } {
+  if (!reason.trim()) throw new Error("Give the reason for the credit note.");
+  if (!isEnglishText(reason)) throw new Error(ENGLISH_HINT);
+  const nth = earlier.length + 1;
+  return {
+    ...planCredit(invoice, earlier, choices),
+    id: `credit-${invoice.id.split("-")[1]}-${nth}`,
+    kind: "creditNote",
+    number: creditNoteNumber(invoice.business.name, invoice.number, nth),
+    invoiceId: invoice.id,
+    invoiceNumber: invoice.number,
+    invoiceDate: invoice.issueDate,
+    issueDate: today,
+    reason: reason.trim(),
+    clientName: invoice.clientName,
+    clientAddress: invoice.clientAddress,
+    clientContact: invoice.clientContact,
+    clientEmail: invoice.clientEmail,
+    ...(invoice.clientTrn ? { clientTrn: invoice.clientTrn } : {}),
+    business: invoice.business,
   };
 }
 
