@@ -3,8 +3,9 @@
 import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
 
+import { creditNoteName, type CreditNote } from "./credit";
 import { formatDate } from "./dates";
-import { documentTitle, printedSupplyDate, type SavedDoc } from "./document";
+import { documentTitle, printedSupplyDate, type Business, type SavedDoc } from "./document";
 import {
   computeTotals,
   formatAmount,
@@ -33,12 +34,9 @@ const RIGHT = PAGE_W - M;
 const CONTENT_W = RIGHT - M;
 const PAGE_BOTTOM = PAGE_H - M;
 
-export function buildPdf(doc: SavedDoc): jsPDF {
+/** Logo, title and business details; returns the helpers the rest of the page is drawn with. */
+function startPage(business: Business, title: string, titleSize: number) {
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
-  const { business } = doc;
-  const totals = computeTotals(doc.items, doc.vatEnabled, doc.advance);
-  const isQuote = doc.kind === "quote";
-
   const style = (size: number, color: RGB = DARK, bold = false) => {
     pdf.setFont("helvetica", bold ? "bold" : "normal");
     pdf.setFontSize(size);
@@ -55,8 +53,8 @@ export function buildPdf(doc: SavedDoc): jsPDF {
     pdf.addImage(business.logo, "PNG", M, M, image.width * scale, image.height * scale);
     leftY = M + image.height * scale + 3;
   }
-  style(26, NAVY, true);
-  pdf.text(documentTitle(doc.kind, business), RIGHT, M + 8, { align: "right" });
+  style(titleSize, NAVY, true);
+  pdf.text(title, RIGHT, M + 8, { align: "right" });
   pdf.setFillColor(...ORANGE);
   pdf.rect(RIGHT - 18, M + 12, 18, 1.2, "F");
 
@@ -77,48 +75,98 @@ export function buildPdf(doc: SavedDoc): jsPDF {
   if (business.trn.trim()) leftLines(`TRN: ${business.trn.trim()}`, 9, DARK, true);
   if (business.tin?.trim()) leftLines(`TIN: ${business.tin.trim()}`, 9, DARK, true);
 
-  // Label and value rows, right
+  // Label and value rows, right. An empty value prints nothing, not even its label.
   let rightY = M + 22;
   const row = (label: string, value: string, bold = false) => {
+    if (!value.trim()) return;
     style(9, bold ? DARK : GREY, bold);
     pdf.text(label, 112, rightY);
     style(bold ? 11 : 9.5, DARK, bold);
     const lines = wrap(value, 58);
     lines.forEach((line, i) => pdf.text(line, RIGHT, rightY + i * 4.4, { align: "right" }));
-    rightY += Math.max(lines.length, 1) * 4.4 + 1;
+    rightY += lines.length * 4.4 + 1;
   };
-  row(isQuote ? "Quote #" : "Invoice #", doc.number);
-  row(isQuote ? "Quote Date" : "Inv. Date", formatDate(doc.issueDate));
-  const supplyDate = printedSupplyDate(doc);
-  if (supplyDate) row("Date of Supply", formatDate(supplyDate));
-  row("Due Date", formatDate(doc.dueDate));
-  row("Amount", `AED ${formatAmount(totals.total)}`, true);
-  rightY += 4;
-  row("Bill To", doc.clientName);
-  row("Address", doc.clientAddress);
-  row("Contact", doc.clientContact);
-  row("Email", doc.clientEmail);
-  if (doc.clientTrn) row("Client TRN", doc.clientTrn);
-  if (doc.clientTin?.trim()) row("Customer TIN", doc.clientTin.trim());
-
-  // Service details
-  let y = Math.max(leftY, rightY) + 6;
+  const gap = () => (rightY += 4);
   const heading = (title: string, at: number) => {
     style(10.5, NAVY, true);
     pdf.text(title, M, at);
   };
-  heading("SERVICE DETAILS", y);
-  y += 6;
-  for (const [label, value] of [
-    ["Reference:", doc.reference],
-    ["Scope:", doc.scope],
-  ] as const) {
-    style(9, GREY);
-    pdf.text(label, M, y);
-    style(9.5);
-    const lines = wrap(value, CONTENT_W - 22);
-    lines.forEach((line, i) => pdf.text(line, M + 22, y + i * 4.4));
-    y += Math.max(lines.length, 1) * 4.4 + 0.8;
+  /** Where the next full-width section starts. */
+  const below = () => Math.max(leftY, rightY) + 6;
+
+  return { pdf, style, wrap, row, gap, heading, below };
+}
+
+const tableEnd = (pdf: jsPDF) =>
+  (pdf as jsPDF & { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+
+const TABLE_STYLES = {
+  font: "helvetica",
+  fontSize: 9,
+  textColor: DARK,
+  lineColor: LINE,
+  lineWidth: 0.2,
+  overflow: "linebreak",
+} as const;
+
+const HEAD_STYLES = { fillColor: YELLOW, textColor: NAVY, fontStyle: "bold" } as const;
+
+/** A large "DRAFT" across every page. */
+function markDraft(pdf: jsPDF) {
+  const size = 130;
+  for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
+    pdf.setPage(page);
+    pdf.saveGraphicsState();
+    pdf.setGState(pdf.GState({ opacity: 0.18 }));
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(size);
+    pdf.setTextColor(...ORANGE);
+    const half = (pdf.getTextWidth("DRAFT") / 2) * Math.SQRT1_2;
+    pdf.text("DRAFT", PAGE_W / 2 - half + 12, PAGE_H / 2 + half + 12, { angle: 45 });
+    pdf.restoreGraphicsState();
+  }
+}
+
+export function buildPdf(doc: SavedDoc): jsPDF {
+  const { business } = doc;
+  const totals = computeTotals(doc.items, doc.vatEnabled, doc.advance);
+  const isQuote = doc.kind === "quote";
+  const title = documentTitle(doc.kind, business);
+  const { pdf, style, wrap, row, gap, heading, below } = startPage(business, title, 26);
+
+  row(isQuote ? "Quote #" : "Invoice #", doc.number);
+  row(isQuote ? "Quote Date" : "Inv. Date", formatDate(doc.issueDate));
+  row("Original Inv. #", doc.originalNumber ?? "");
+  row("Date of Supply", formatDate(printedSupplyDate(doc)));
+  row(isQuote ? "Valid Until" : "Due Date", formatDate(doc.dueDate));
+  row("Amount", `AED ${formatAmount(totals.total)}`, true);
+  gap();
+  row("Bill To", doc.clientName);
+  row("Address", doc.clientAddress);
+  row("Contact", doc.clientContact);
+  row("Email", doc.clientEmail);
+  row("Client TRN", doc.clientTrn ?? "");
+  row("Customer TIN", doc.clientTin ?? "");
+
+  // Service details
+  let y = below();
+  const details = (
+    [
+      ["Reference:", doc.reference],
+      ["Scope:", doc.scope],
+    ] as const
+  ).filter(([, value]) => value.trim());
+  if (details.length) {
+    heading("SERVICE DETAILS", y);
+    y += 6;
+    for (const [label, value] of details) {
+      style(9, GREY);
+      pdf.text(label, M, y);
+      style(9.5);
+      const lines = wrap(value, CONTENT_W - 22);
+      lines.forEach((line, i) => pdf.text(line, M + 22, y + i * 4.4));
+      y += lines.length * 4.4 + 0.8;
+    }
   }
 
   // Items table. Tax invoices also show VAT on every line.
@@ -145,16 +193,8 @@ export function buildPdf(doc: SavedDoc): jsPDF {
     margin: { left: M, right: M, top: M, bottom: M },
     theme: "grid",
     rowPageBreak: "avoid",
-    styles: {
-      font: "helvetica",
-      fontSize: 9,
-      cellPadding: vats ? 2 : 2.4,
-      textColor: DARK,
-      lineColor: LINE,
-      lineWidth: 0.2,
-      overflow: "linebreak",
-    },
-    headStyles: { fillColor: YELLOW, textColor: NAVY, fontStyle: "bold" },
+    styles: { ...TABLE_STYLES, cellPadding: vats ? 2 : 2.4 },
+    headStyles: HEAD_STYLES,
     columnStyles: Object.fromEntries(
       columns.map(({ width, align }, i) => [
         i,
@@ -177,18 +217,13 @@ export function buildPdf(doc: SavedDoc): jsPDF {
       }
     },
   });
-  y = (pdf as jsPDF & { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+  y = tableEnd(pdf);
 
   // Totals box, right
   const boxX = 116;
-  const rows: [string, string][] = [
-    ["Subtotal", formatAmount(totals.subtotal)],
-    [
-      doc.vatEnabled ? `VAT (${VAT_PERCENT}%)` : "VAT",
-      doc.vatEnabled ? formatAmount(totals.vat) : "",
-    ],
-    ["Advance", totals.advance > 0 ? formatAmount(totals.advance) : ""],
-  ];
+  const rows: [string, string][] = [["Subtotal", formatAmount(totals.subtotal)]];
+  if (doc.vatEnabled) rows.push([`VAT (${VAT_PERCENT}%)`, formatAmount(totals.vat)]);
+  if (totals.advance > 0) rows.push(["Advance", formatAmount(totals.advance)]);
   const boxH = rows.length * 7 + 11;
   y += 4;
   if (y + boxH > PAGE_BOTTOM) {
@@ -247,6 +282,94 @@ export function buildPdf(doc: SavedDoc): jsPDF {
   style(9.5, NAVY);
   pdf.text("Thank you for your business.", PAGE_W / 2, PAGE_BOTTOM - 1, { align: "center" });
 
-  pdf.setProperties({ title: `${documentTitle(doc.kind, business)} ${doc.number}` });
+  if (doc.kind === "invoice" && doc.status === "draft") markDraft(pdf);
+  pdf.setProperties({ title: `${title} ${doc.number}` });
+  return pdf;
+}
+
+export function buildCreditNotePdf(note: CreditNote): jsPDF {
+  const { business } = note;
+  const title = creditNoteName(business).toUpperCase();
+  const { pdf, style, wrap, row, gap, heading, below } = startPage(business, title, 20);
+  const total = note.difference + note.vat;
+
+  row("Credit Note #", note.number);
+  row("Issue Date", formatDate(note.issueDate));
+  row("Original Inv. #", note.invoiceNumber);
+  row("Inv. Date", formatDate(note.invoiceDate));
+  row("Amount", `AED ${formatAmount(total)}`, true);
+  gap();
+  row("Bill To", note.clientName);
+  row("Address", note.clientAddress);
+  row("Contact", note.clientContact);
+  row("Email", note.clientEmail);
+  row("Client TRN", note.clientTrn ?? "");
+
+  let y = below();
+  heading("REASON", y);
+  y += 6;
+  style(9.5);
+  for (const line of wrap(note.reason, CONTENT_W)) {
+    pdf.text(line, M, y);
+    y += 4.4;
+  }
+
+  const taxed = note.vat > 0;
+  autoTable(pdf, {
+    startY: y + 2,
+    margin: { left: M, right: M, top: M, bottom: M },
+    theme: "grid",
+    rowPageBreak: "avoid",
+    styles: { ...TABLE_STYLES, cellPadding: 2.4 },
+    headStyles: HEAD_STYLES,
+    columnStyles: {
+      1: { halign: "right", cellWidth: 17 },
+      2: { halign: "right", cellWidth: 36 },
+      ...(taxed ? { 3: { halign: "right" as const, cellWidth: 30 } } : {}),
+    },
+    head: [["Description", "Qty", "Amount (AED)", ...(taxed ? ["VAT (AED)"] : [])]],
+    body: note.lines.map((line) => [
+      toLatin(line.description),
+      line.quantity,
+      formatAmount(line.net),
+      ...(taxed ? [formatAmount(line.vat)] : []),
+    ]),
+    didParseCell: (data) => {
+      if (data.section === "head" && data.column.index > 0) data.cell.styles.halign = "right";
+    },
+  });
+  y = tableEnd(pdf) + 4;
+
+  const boxX = 100;
+  const rows: [string, string][] = [
+    ["Original value", formatAmount(note.originalValue)],
+    ["Corrected value", formatAmount(note.correctedValue)],
+    ["Difference", formatAmount(note.difference)],
+    ...(taxed
+      ? [[`VAT (${VAT_PERCENT}%) on difference`, formatAmount(note.vat)] as [string, string]]
+      : []),
+  ];
+  const boxH = rows.length * 7 + 11;
+  if (y + boxH > PAGE_BOTTOM - 12) {
+    pdf.addPage();
+    y = M;
+  }
+  pdf.setDrawColor(...LINE);
+  pdf.setLineWidth(0.2);
+  pdf.rect(boxX, y, RIGHT - boxX, boxH);
+  rows.forEach(([label, value], i) => {
+    const rowY = y + i * 7;
+    style(9.5, GREY);
+    pdf.text(`${label} (AED)`, boxX + 3, rowY + 4.8);
+    style(9.5);
+    pdf.text(value, RIGHT - 3, rowY + 4.8, { align: "right" });
+    pdf.line(boxX, rowY + 7, RIGHT, rowY + 7);
+  });
+  const totalY = y + rows.length * 7 + 7.4;
+  style(13, NAVY, true);
+  pdf.text("Total credit", boxX + 3, totalY);
+  pdf.text(`AED ${formatAmount(total)}`, RIGHT - 3, totalY, { align: "right" });
+
+  pdf.setProperties({ title: `${title} ${note.number}` });
   return pdf;
 }

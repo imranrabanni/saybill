@@ -60,15 +60,56 @@ export interface SavedDoc extends Draft {
   supplyDate?: string;
   /** Set on an invoice the owner marked as paid. */
   paid?: boolean;
+  /** Invoices only: a draft can be amended, an issued invoice never. */
+  status?: "draft" | "issued";
+  /** Quotes only. */
+  cancelled?: boolean;
+  amendments?: Amendment[];
+  /** Set on an additional invoice: the issued invoice it adds to. */
+  additionalTo?: string;
+  originalNumber?: string;
+  /** Fils taken off by credit notes, VAT included. Worked out when read, never stored. */
+  credited?: number;
 }
 
-export type InvoiceStatus = "Unpaid" | "Paid" | "Overdue";
+export interface Amendment {
+  date: string;
+  reason: string;
+  changes: string[];
+}
+
+export type InvoiceStatus = "Draft" | "Unpaid" | "Paid" | "Overdue" | "Credited";
+
+type Priced = Pick<SavedDoc, "items" | "vatEnabled" | "advance" | "credited">;
+
+/** What the work is worth, VAT included, before any advance or credit note. */
+export function invoiceValue(doc: Priced): number {
+  const { subtotal, vat } = computeTotals(doc.items, doc.vatEnabled, doc.advance);
+  return subtotal + vat;
+}
+
+/** What is left to pay: the total less credit notes, never below zero. */
+export function amountDue(doc: Priced): number {
+  const { total } = computeTotals(doc.items, doc.vatEnabled, doc.advance);
+  return Math.max(0, total - (doc.credited ?? 0));
+}
+
+export const isFullyCredited = (doc: Priced) =>
+  (doc.credited ?? 0) > 0 && (doc.credited ?? 0) >= invoiceValue(doc);
+
+/** Whether sums, reminders and checks include it: issued invoices, and quotes not cancelled. */
+export const counts = (doc: Pick<SavedDoc, "kind" | "status" | "cancelled">) =>
+  doc.kind === "quote" ? !doc.cancelled : doc.status === "issued";
 
 /** Overdue means unpaid and past the due date; on the due date itself it is still just unpaid. */
 export function invoiceStatus(
-  doc: Pick<SavedDoc, "paid" | "dueDate">,
+  doc: Priced & Pick<SavedDoc, "paid" | "dueDate" | "status">,
   today: string,
 ): InvoiceStatus {
+  if (doc.status !== "issued") return "Draft";
+  if ((doc.credited ?? 0) > 0 && (isFullyCredited(doc) || (!doc.paid && amountDue(doc) === 0))) {
+    return "Credited";
+  }
   if (doc.paid) return "Paid";
   return isIsoDate(doc.dueDate) && doc.dueDate < today ? "Overdue" : "Unpaid";
 }
@@ -232,6 +273,21 @@ export function taxIdIssues(trn: string, tin: string): Issue[] {
   if (trn.trim() && !isTrn(trn)) issues.push({ field: "trn", message: "Enter a 15-digit TRN, or leave it blank." });
   if (tin.trim() && !isTin(tin)) issues.push({ field: "tin", message: "Enter a 10-digit TIN, or leave it blank." });
   return issues;
+}
+
+/** Why this document can't be saved with these business details, or null. */
+export function businessProblem(
+  business: Business,
+  kind: DocKind,
+  vatEnabled: boolean,
+): string | null {
+  if (!isBusinessReady(business)) return "Add your business name, in English, in Settings first.";
+  const issue = taxIdIssues(business.trn, business.tin ?? "")[0];
+  if (issue) return `Settings: ${issue.message}`;
+  if (kind === "invoice" && business.trn.trim() && !vatEnabled) {
+    return "Tax invoices include 5% VAT. Switch VAT on, or save as a Quote.";
+  }
+  return null;
 }
 
 /** The date of supply is printed only when it differs from the issue date. */

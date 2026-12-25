@@ -1,5 +1,10 @@
 # Current tasks
-- Done: menu and pages; accounts with owner-only records.
-- Done: "Forgot password?" and the set-new-password page.
-- Done: guest mode and sample data removed; login required on app pages and for AI features.
+- A. Quotes: cancel / delete; numbers never reused.
+- B. Invoices: Draft then Issued, amendment history, database lock.
+- C. Tax Credit Notes.
+- D. Additional invoice.
+- E. Invoices page totals; same rules for Ask, reminders, Smart check.
+- F. Quote "Valid Until"; no empty labels on PDFs.
+- G. Login screen description.
+- H. 30 AI requests per account per day.
 - Not tried (needs a person): a real Google sign-in, email registration and a real reset email.

@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
+import { LIMIT_REACHED, allowAiRequest } from "./ai-limit.server";
 import { isAcceptablePhoto, isAcceptableRecording } from "./media-input";
 import { readPhotoText, transcribeRecording } from "./media.server";
 
@@ -26,9 +27,11 @@ export const transcribeJob = createServerFn({ method: "POST" })
     if (!(data instanceof FormData)) throw new Error("Expected a file");
     return data;
   })
-  .handler(async ({ data }) =>
-    asText(transcribeRecording(uploadedFile(data, isAcceptableRecording))),
-  );
+  .handler(async ({ data, context }) => {
+    const file = uploadedFile(data, isAcceptableRecording);
+    if (!(await allowAiRequest(context.supabase))) return LIMIT_REACHED;
+    return asText(transcribeRecording(file));
+  });
 
 export const readJobPhoto = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -36,4 +39,8 @@ export const readJobPhoto = createServerFn({ method: "POST" })
     if (!(data instanceof FormData)) throw new Error("Expected a file");
     return data;
   })
-  .handler(async ({ data }) => asText(readPhotoText(uploadedFile(data, isAcceptablePhoto))));
+  .handler(async ({ data, context }) => {
+    const file = uploadedFile(data, isAcceptablePhoto);
+    if (!(await allowAiRequest(context.supabase))) return LIMIT_REACHED;
+    return asText(readPhotoText(file));
+  });

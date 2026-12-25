@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
 import type { SavedDoc } from "@/lib/document";
@@ -56,13 +57,7 @@ function QuotesPage() {
                 >
                   {doc.number}
                 </Link>
-                <span
-                  className={`rounded-full px-3 py-1 text-sm font-semibold ${
-                    invoice ? "bg-muted text-muted-foreground" : "border text-foreground"
-                  }`}
-                >
-                  {invoice ? "Approved" : "Open"}
-                </span>
+                <StatusBadge status={invoice ? "Approved" : doc.cancelled ? "Cancelled" : "Open"} />
               </div>
               <div className="flex items-baseline justify-between gap-3">
                 <span className="min-w-0 truncate font-semibold">{doc.clientName}</span>
@@ -78,6 +73,7 @@ function QuotesPage() {
                   className="flex min-h-11 items-center font-semibold text-brand-blue underline underline-offset-4"
                 >
                   View {documentName(invoice)} {invoice.number}
+                  {invoice.status === "draft" && " (draft)"}
                 </Link>
               )}
             </li>

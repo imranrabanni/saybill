@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
+import { LIMIT_REACHED, allowAiRequest } from "./ai-limit.server";
 import { extractJob } from "./extract.server";
 
 export const extractJobDetails = createServerFn({ method: "POST" })
@@ -15,8 +16,9 @@ export const extractJobDetails = createServerFn({ method: "POST" })
       })
       .parse(data),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
     try {
+      if (!(await allowAiRequest(context.supabase))) return LIMIT_REACHED;
       return { ok: true as const, extraction: await extractJob(data.text, data.today) };
     } catch (error) {
       console.error("Job extraction failed", error);

@@ -3,8 +3,15 @@
 import { z } from "zod";
 
 import { addDays, formatDate } from "./dates";
-import { invoiceStatus, type SavedDoc } from "./document";
-import { computeTotals, formatAmount } from "./money";
+import {
+  amountDue,
+  counts,
+  invoiceStatus,
+  invoiceValue,
+  isFullyCredited,
+  type SavedDoc,
+} from "./document";
+import { formatAmount, parseAmount } from "./money";
 import { isEnglishText } from "./text";
 
 export const MAX_QUESTION_LENGTH = 300;
@@ -122,21 +129,23 @@ export function answerQuestion(query: AskQuery, docs: SavedDoc[], today: string)
     if (status === "approved") return approved.has(doc.id);
     const current = invoiceStatus(doc, today);
     if (status === "paid") return current === "Paid";
-    return status === "overdue" ? current === "Overdue" : current !== "Paid";
+    if (status === "overdue") return current === "Overdue";
+    return current === "Unpaid" || current === "Overdue";
   };
 
   let advances = 0;
   // Quotes and invoices are never added together, so an approved quote counts once.
+  // Drafts and cancelled quotes never count; credit notes come off what they were raised on.
   const pool = docs
     .filter((doc) => doc.kind === (quotes ? "quote" : "invoice"))
+    .filter((doc) => counts(doc) && !isFullyCredited(doc))
     .filter((doc) => doc.issueDate.startsWith(prefix) && matchesStatus(doc))
     .map((doc) => {
-      const totals = computeTotals(doc.items, doc.vatEnabled, doc.advance);
       // Owed is what is left to pay; billed and quoted include anything paid in advance.
-      const amount = owing ? totals.total : totals.subtotal + totals.vat;
+      const amount = owing ? amountDue(doc) : invoiceValue(doc) - (doc.credited ?? 0);
       return {
         key: clientKey(doc.clientName),
-        advance: owing ? 0 : totals.advance,
+        advance: owing ? 0 : Math.min(parseAmount(doc.advance) ?? 0, amount),
         source: {
           id: doc.id,
           number: doc.number,
@@ -161,22 +170,31 @@ export function answerQuestion(query: AskQuery, docs: SavedDoc[], today: string)
   const client = named.length > 0 ? list(named.map(display)) : "";
 
   if (sources.length === 0) {
+    // Say why a client's work may seem to be missing.
+    const drafts =
+      !quotes && docs.some((doc) => doc.kind === "invoice" && doc.status !== "issued")
+        ? " Draft invoices aren't counted."
+        : "";
     const where = when ? ` on ${noun}s${when}` : "";
     const forClient = client ? ` for ${client}` : "";
     if (status === "overdue") {
-      return reply(`${client ? `${client} has nothing` : "Nothing is"} overdue${where}.`);
+      return reply(`${client ? `${client} has nothing` : "Nothing is"} overdue${where}.${drafts}`);
     }
     if (status === "unpaid") {
       const nobody = named.length > 1 ? `${client} owe` : client ? `${client} owes` : "";
-      return reply(`${nobody ? `${nobody} you nothing` : "Nobody owes you anything"}${where}.`);
+      return reply(`${nobody ? `${nobody} you nothing` : "Nobody owes you anything"}${where}.${drafts}`);
     }
-    if (status === "paid") return reply(`No invoices${forClient} are marked as paid${where}.`);
+    if (status === "paid") {
+      return reply(`No invoices${forClient} are marked as paid${where}.${drafts}`);
+    }
     const quoted =
       !quotes &&
       client &&
-      docs.some((doc) => doc.kind === "quote" && named.includes(clientKey(doc.clientName)));
+      docs.some(
+        (doc) => doc.kind === "quote" && !doc.cancelled && named.includes(clientKey(doc.clientName)),
+      );
     return reply(
-      `You have no ${adjective}${noun}s${forClient}${when}.${quoted ? " There is a quote, which isn't billed." : ""}`,
+      `You have no ${adjective}${noun}s${forClient}${when}.${quoted ? " There is a quote, which isn't billed." : ""}${drafts}`,
     );
   }
 

@@ -15,6 +15,13 @@
       "when": 1798229665981,
       "tag": "0001_account_data",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798231804772,
+      "tag": "0002_invoice_lifecycle",
+      "breakpoints": true
     }
   ]
 }

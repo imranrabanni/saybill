@@ -1,14 +1,37 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, FileMinus, FilePlus, Pencil, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { ApproveQuote } from "@/components/approve-quote";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CreditNoteForm } from "@/components/credit-note-form";
+import { AdditionalInvoice, AmendInvoice } from "@/components/invoice-forms";
 import { PdfDocument } from "@/components/pdf-document";
-import { SendByEmail } from "@/components/send-by-email";
-import { formatDate } from "@/lib/dates";
-import { documentTitle, type SavedDoc } from "@/lib/document";
-import { getDocument, invoiceForQuote } from "@/lib/storage";
+import { QuoteActions } from "@/components/quote-actions";
+import { ISSUE_WARNING, SendByEmail } from "@/components/send-by-email";
+import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
+import { creditNoteName, type CreditNote } from "@/lib/credit";
+import { formatDate, todayIso } from "@/lib/dates";
+import {
+  amountDue,
+  documentTitle,
+  invoiceStatus,
+  isFullyCredited,
+  type SavedDoc,
+} from "@/lib/document";
+import { formatAmount } from "@/lib/money";
+import { documentName } from "@/lib/share";
+import {
+  committed,
+  getCreditNote,
+  getDocument,
+  issueInvoice,
+  listCreditNotes,
+  listDocuments,
+  saveFailedMessage,
+} from "@/lib/storage";
 
 export const Route = createFileRoute("/_authenticated/documents/$id")({
   head: () => ({
@@ -27,73 +50,266 @@ export const Route = createFileRoute("/_authenticated/documents/$id")({
 
 const HEADINGS = { QUOTE: "Quote", INVOICE: "Invoice", "TAX INVOICE": "Tax Invoice" } as const;
 
+const PAGE = "mx-auto max-w-2xl space-y-4 px-4 py-6 print:m-0 print:max-w-none print:space-y-0 print:p-0";
+
 function DocumentPage() {
   const { id } = Route.useParams();
-  // The key starts each document fresh when moving between a quote and its invoice.
-  return <DocumentView key={id} id={id} />;
+  // The key starts each document fresh when moving between linked documents.
+  return id.startsWith("credit-") ? <CreditNoteView key={id} id={id} /> : <DocumentView key={id} id={id} />;
+}
+
+function Heading({ title, sub, badge }: { title: string; sub: string; badge?: React.ReactNode }) {
+  return (
+    <div className="print-hidden flex items-start justify-between gap-3">
+      <h1 className="min-w-0 font-display text-2xl font-bold text-navy dark:text-foreground">
+        {title}
+        <span className="block font-sans text-base font-medium text-muted-foreground">{sub}</span>
+      </h1>
+      {badge}
+    </div>
+  );
+}
+
+function DocumentLink({ id, label }: { id: string; label: string }) {
+  return (
+    <Link
+      to="/documents/$id"
+      params={{ id }}
+      className="flex min-h-11 items-center font-semibold text-brand-blue underline underline-offset-4"
+    >
+      {label}
+    </Link>
+  );
+}
+
+const Back = () => (
+  <Link
+    to="/"
+    className="print-hidden inline-flex min-h-12 items-center gap-2 font-semibold text-brand-blue"
+  >
+    <ArrowLeft className="size-5" aria-hidden /> New document
+  </Link>
+);
+
+function CreditNoteView({ id }: { id: string }) {
+  // undefined while loading, null when the account doesn't have it
+  const [note, setNote] = useState<CreditNote | null | undefined>(undefined);
+  useEffect(() => setNote(getCreditNote(id)), [id]);
+  return (
+    <main className={PAGE}>
+      <Back />
+      {note === null && <p>That document isn't in your account.</p>}
+      {note && (
+        <>
+          <Heading title={`${creditNoteName(note.business)} ${note.number}`} sub={note.clientName} />
+          <div className="print-hidden rounded-lg border px-4 py-1">
+            <DocumentLink id={note.invoiceId} label={`For invoice ${note.invoiceNumber}`} />
+          </div>
+          <SendByEmail doc={note} />
+          <PdfDocument doc={note} />
+        </>
+      )}
+    </main>
+  );
+}
+
+function load(id: string) {
+  const doc = getDocument(id);
+  const all = listDocuments();
+  return {
+    doc,
+    // A quote's invoice, or the quote an invoice came from
+    quoteLink:
+      doc?.kind === "quote"
+        ? (all.find((other) => other.quoteId === doc.id) ?? null)
+        : (all.find((other) => other.id === doc?.quoteId) ?? null),
+    additional: all.filter((other) => other.additionalTo === id).reverse(),
+    notes: listCreditNotes(id),
+  };
 }
 
 function DocumentView({ id }: { id: string }) {
   const navigate = useNavigate();
-  // undefined while loading, null when the account doesn't have it
-  const [doc, setDoc] = useState<SavedDoc | null | undefined>(undefined);
-  // A quote's invoice, or an invoice's quote
-  const [linked, setLinked] = useState<SavedDoc | null>(null);
+  const [data, setData] = useState<ReturnType<typeof load> | null>(null);
+  const [form, setForm] = useState<"amend" | "credit" | "additional" | null>(null);
+  const [issuing, setIssuing] = useState(false);
+  const refresh = () => setData(load(id));
+  useEffect(() => setData(load(id)), [id]);
 
-  useEffect(() => {
-    const found = getDocument(id);
-    setDoc(found);
-    if (found?.kind === "quote") setLinked(invoiceForQuote(found.id));
-    else setLinked(found?.quoteId ? getDocument(found.quoteId) : null);
-  }, [id]);
-
+  const open = (target: string) => void navigate({ to: "/documents/$id", params: { id: target } });
   const openInvoice = (invoice: SavedDoc) => {
-    toast.success(`Tax Invoice ${invoice.number} created`);
-    void navigate({ to: "/documents/$id", params: { id: invoice.id } });
+    toast.success(`Draft Tax Invoice ${invoice.number} created`);
+    open(invoice.id);
   };
 
+  const issue = async () => {
+    try {
+      issueInvoice(id);
+      await committed();
+      toast.success("Invoice issued");
+    } catch (error) {
+      console.error(error);
+      toast.error(saveFailedMessage());
+    }
+    refresh();
+  };
+
+  const doc = data?.doc;
+  if (!data || !doc) {
+    return (
+      <main className={PAGE}>
+        <Back />
+        {data && <p>That document isn't in your account.</p>}
+      </main>
+    );
+  }
+
+  const close = () => {
+    setForm(null);
+    refresh();
+  };
+  if (form) {
+    return (
+      <main className={PAGE}>
+        {form === "amend" && <AmendInvoice invoice={doc} onDone={close} onCancel={close} />}
+        {form === "credit" && (
+          <CreditNoteForm invoice={doc} onCreated={(note) => open(note.id)} onCancel={close} />
+        )}
+        {form === "additional" && (
+          <AdditionalInvoice original={doc} onSaved={(made) => open(made.id)} onCancel={close} />
+        )}
+      </main>
+    );
+  }
+
+  const invoice = doc.kind === "invoice";
+  const draft = invoice && doc.status !== "issued";
+  const { quoteLink, additional, notes } = data;
+  const approved = !invoice && quoteLink !== null;
+  const status = invoice
+    ? invoiceStatus(doc, todayIso())
+    : doc.cancelled
+      ? "Cancelled"
+      : approved
+        ? "Approved"
+        : "Open";
+  const hasLinks = quoteLink || doc.additionalTo || additional.length > 0 || notes.length > 0;
+
   return (
-    <main className="mx-auto max-w-2xl space-y-4 px-4 py-6 print:m-0 print:max-w-none print:space-y-0 print:p-0">
-        <Link
-          to="/"
-          className="print-hidden inline-flex min-h-12 items-center gap-2 font-semibold text-brand-blue"
-        >
-          <ArrowLeft className="size-5" aria-hidden /> New document
-        </Link>
-        {doc === null && (
-          <p>That document isn't in your account.</p>
-        )}
-        {doc && (
-          <>
-            <h1 className="print-hidden font-display text-2xl font-bold text-navy dark:text-foreground">
-              {HEADINGS[documentTitle(doc.kind, doc.business)]} {doc.number}
-              <span className="block font-sans text-base font-medium text-muted-foreground">
-                {doc.clientName}
-              </span>
-            </h1>
-            {linked && (
-              <p className="print-hidden rounded-lg border border-orange bg-orange/5 px-4 py-1 text-sm font-medium">
-                {doc.kind === "quote" && (
-                  <span className="block pt-2">Approved on {formatDate(linked.issueDate)}.</span>
-                )}
-                <Link
-                  to="/documents/$id"
-                  params={{ id: linked.id }}
-                  className="flex min-h-11 items-center font-semibold text-brand-blue underline underline-offset-4"
-                >
-                  {doc.kind === "quote"
-                    ? `View Tax Invoice ${linked.number}`
-                    : `From quote ${linked.number}`}
-                </Link>
-              </p>
-            )}
-            {doc.kind === "quote" && !linked && (
-              <ApproveQuote quote={doc} onApproved={openInvoice} />
-            )}
-            <SendByEmail doc={doc} />
-            <PdfDocument doc={doc} />
-          </>
-        )}
+    <main className={PAGE}>
+      <Back />
+      <Heading
+        title={`${HEADINGS[documentTitle(doc.kind, doc.business)]} ${doc.number}`}
+        sub={doc.clientName}
+        badge={<StatusBadge status={status} />}
+      />
+      {hasLinks && (
+        <div className="print-hidden rounded-lg border border-orange bg-orange/5 px-4 py-1 text-sm font-medium">
+          {approved && (
+            <span className="block pt-2">Approved on {formatDate(quoteLink.issueDate)}.</span>
+          )}
+          {quoteLink && (
+            <DocumentLink
+              id={quoteLink.id}
+              label={
+                invoice
+                  ? `From quote ${quoteLink.number}`
+                  : `View ${documentName(quoteLink)} ${quoteLink.number}`
+              }
+            />
+          )}
+          {doc.additionalTo && (
+            <DocumentLink id={doc.additionalTo} label={`Additional to invoice ${doc.originalNumber}`} />
+          )}
+          {additional.map((other) => (
+            <DocumentLink key={other.id} id={other.id} label={`Additional invoice ${other.number}`} />
+          ))}
+          {notes.map((note) => (
+            <DocumentLink
+              key={note.id}
+              id={note.id}
+              label={`${creditNoteName(note.business)} ${note.number}: AED ${formatAmount(note.difference + note.vat)}`}
+            />
+          ))}
+          {notes.length > 0 && (
+            <span className="block pb-2">Left to pay after credit notes: AED {formatAmount(doc.paid ? 0 : amountDue(doc))}</span>
+          )}
+        </div>
+      )}
+
+      {draft && (
+        <div className="print-hidden space-y-2">
+          <div className="grid grid-cols-2 gap-3">
+            <Button className="h-14 text-base" onClick={() => setIssuing(true)}>
+              <Send aria-hidden /> Issue
+            </Button>
+            <Button variant="secondary" className="h-14 text-base" onClick={() => setForm("amend")}>
+              <Pencil aria-hidden /> Amend
+            </Button>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            This is a draft. Issue it to take payment reminders and mark it paid.
+          </p>
+          <ConfirmDialog
+            open={issuing}
+            title={`Issue ${doc.number}?`}
+            description={ISSUE_WARNING}
+            confirmLabel="Issue"
+            onClose={() => setIssuing(false)}
+            onConfirm={() => void issue()}
+          />
+        </div>
+      )}
+      {invoice && !draft && (
+        <div className="print-hidden grid gap-3 sm:grid-cols-2">
+          {!isFullyCredited(doc) && (
+            <Button className="h-12 text-base" onClick={() => setForm("credit")}>
+              <FileMinus aria-hidden /> Credit note
+            </Button>
+          )}
+          <Button variant="secondary" className="h-12 text-base" onClick={() => setForm("additional")}>
+            <FilePlus aria-hidden /> Additional invoice
+          </Button>
+        </div>
+      )}
+
+      {!invoice && !approved && (
+        <>
+          {!doc.cancelled && <ApproveQuote quote={doc} onApproved={openInvoice} />}
+          <QuoteActions
+            quote={doc}
+            onCancelled={refresh}
+            onDeleted={() => void navigate({ to: "/quotes" })}
+          />
+        </>
+      )}
+
+      {doc.amendments && doc.amendments.length > 0 && (
+        <section aria-labelledby="history-heading" className="print-hidden space-y-2 rounded-lg border p-4">
+          <h2 id="history-heading" className="font-display text-lg font-bold text-navy dark:text-foreground">
+            Amendment history
+          </h2>
+          <ol className="space-y-3 text-sm">
+            {doc.amendments.map((amendment, index) => (
+              <li key={index} className="wrap-anywhere">
+                <p className="font-semibold">
+                  {formatDate(amendment.date)}: {amendment.reason}
+                </p>
+                <ul className="list-disc pl-5 text-muted-foreground">
+                  {amendment.changes.map((change) => (
+                    <li key={change}>{change}</li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      {!doc.cancelled && (
+        <SendByEmail key={doc.amendments?.length ?? 0} doc={doc} onIssued={refresh} />
+      )}
+      <PdfDocument doc={doc} />
     </main>
   );
 }

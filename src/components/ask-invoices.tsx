@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AI_LIMIT_MESSAGE } from "@/lib/ai-limit";
 import { answerQuestion, MAX_CLIENT_NAMES, MAX_QUESTION_LENGTH } from "@/lib/ask";
 import { readQuestion } from "@/lib/ask.functions";
 import { formatDate, todayIso } from "@/lib/dates";
@@ -23,7 +24,9 @@ export function AskInvoices({ client }: { client: string | undefined }) {
       const result = await read({
         data: { question: text, today: todayIso(), clients: names.slice(0, MAX_CLIENT_NAMES) },
       });
-      if (!result.ok) throw new Error("Question reading failed");
+      if (!result.ok) {
+        throw new Error("limit" in result ? AI_LIMIT_MESSAGE : "Question reading failed");
+      }
       return result.query;
     },
   });
@@ -93,7 +96,9 @@ export function AskInvoices({ client }: { client: string | undefined }) {
         )}
         {ask.isError && (
           <p className="rounded-lg border border-orange bg-orange/5 p-3 text-sm">
-            Sorry, we couldn't answer just now. Please try again in a moment.
+            {ask.error.message === AI_LIMIT_MESSAGE
+              ? AI_LIMIT_MESSAGE
+              : "Sorry, we couldn't answer just now. Please try again in a moment."}
           </p>
         )}
         {answer && (

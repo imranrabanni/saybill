@@ -1,9 +1,29 @@
 // Sharing one saved document by link: what gets stored online, and the email that carries it.
 import { z } from "zod";
 
+import { creditNoteName } from "./credit";
 import { documentTitle, type SavedDoc } from "./document";
 
 const text = z.string().max(5000);
+const fils = z.number().int();
+
+const businessSchema = z.object({
+  name: text,
+  address: text,
+  phone: text,
+  email: text,
+  trn: text,
+  tin: text.optional(),
+  logo: z
+    .string()
+    .max(2_000_000)
+    .regex(/^(data:image\/png;base64,[A-Za-z0-9+/=]+)?$/),
+  bankName: text,
+  accountTitle: text,
+  accountNumber: text,
+  iban: text,
+  swift: text,
+});
 
 /** The read-only copy. Anything not listed here (such as the link to a quote) is left out. */
 export const sharedDocumentSchema = z.object({
@@ -35,33 +55,53 @@ export const sharedDocumentSchema = z.object({
   clientTrn: text.optional(),
   clientTin: text.optional(),
   supplyDate: text.optional(),
-  business: z.object({
-    name: text,
-    address: text,
-    phone: text,
-    email: text,
-    trn: text,
-    tin: text.optional(),
-    logo: z
-      .string()
-      .max(2_000_000)
-      .regex(/^(data:image\/png;base64,[A-Za-z0-9+/=]+)?$/),
-    bankName: text,
-    accountTitle: text,
-    accountNumber: text,
-    iban: text,
-    swift: text,
-  }),
+  originalNumber: text.optional(),
+  business: businessSchema,
 });
 
-export type SharedDocument = z.infer<typeof sharedDocumentSchema>;
+export const sharedCreditNoteSchema = z.object({
+  id: text,
+  kind: z.literal("creditNote"),
+  number: text,
+  invoiceId: text,
+  invoiceNumber: text,
+  invoiceDate: text,
+  issueDate: text,
+  reason: text,
+  lines: z
+    .array(
+      z.object({ itemId: text, description: text, quantity: text, net: fils, vat: fils }),
+    )
+    .max(200),
+  originalValue: fils,
+  difference: fils,
+  correctedValue: fils,
+  vat: fils,
+  clientName: text,
+  clientAddress: text,
+  clientContact: text,
+  clientEmail: text,
+  clientTrn: text.optional(),
+  business: businessSchema,
+});
+
+/** A quote or invoice, or a credit note. */
+export const sharedSchema = z.union([sharedDocumentSchema, sharedCreditNoteSchema]);
+
+export type SharedDocument = z.infer<typeof sharedSchema>;
 
 const NAMES = { QUOTE: "Quote", INVOICE: "Invoice", "TAX INVOICE": "Tax Invoice" } as const;
 
-type Named = Pick<SavedDoc, "kind" | "number"> & { business: { name: string; trn: string } };
+type Named = {
+  kind: SavedDoc["kind"] | "creditNote";
+  number: string;
+  business: { name: string; trn: string };
+};
 
 export const documentName = (doc: Pick<Named, "kind" | "business">) =>
-  NAMES[documentTitle(doc.kind, doc.business)];
+  doc.kind === "creditNote"
+    ? creditNoteName(doc.business)
+    : NAMES[documentTitle(doc.kind, doc.business)];
 
 export const shareUrl = (origin: string, token: string) => `${origin}/share/${token}`;
 

@@ -3,15 +3,18 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-import { sharedDocumentSchema } from "./share";
-import { createShare, readShare, switchOffShare } from "./share.server";
+import { createShare, readOwnDocument, readShare, switchOffShare } from "./share.server";
 
 const secret = z.string().max(100);
 
 export const createShareLink = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => sharedDocumentSchema.parse(data))
-  .handler(async ({ data }) => createShare(data));
+  .inputValidator((data) =>
+    z.object({ id: z.string().regex(/^((quote|invoice)-\d+|credit-\d+-\d+)$/) }).parse(data),
+  )
+  .handler(async ({ data, context }) =>
+    createShare(await readOwnDocument(context.supabase, data.id)),
+  );
 
 // POST so nothing caches the answer: switching off takes effect at once.
 export const getSharedDocument = createServerFn({ method: "POST" })

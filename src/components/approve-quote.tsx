@@ -113,7 +113,7 @@ export function ApproveQuote({ quote, onApproved }: Props) {
         Approve {quote.number}
       </h2>
       <p className="text-sm">
-        This creates a Tax Invoice dated {formatDate(today)}
+        This creates a draft Tax Invoice dated {formatDate(today)}
         {invoice.dueDate ? `, due ${formatDate(invoice.dueDate)}` : ""}, for{" "}
         <strong>AED {total(invoice)}</strong>.
       </p>

@@ -1,8 +1,11 @@
 // The only code that touches the shared copies. The table has no public access rules, so a
 // visitor can only get the one document whose long random link they hold.
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { sharedDocumentSchema, type SharedDocument } from "./share";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import type { Database } from "@/integrations/supabase/types";
+
+import { sharedSchema, type SharedDocument } from "./share";
 
 /** 32 random bytes, safe to put in a web address. */
 function randomSecret(): string {
@@ -21,6 +24,34 @@ async function sha256(value: string): Promise<string> {
 function fail(message: string, cause: unknown): never {
   console.error(message, cause);
   throw new Error(message);
+}
+
+/**
+ * The signed-in owner's saved copy, read as that person, so only what the database holds is
+ * shared. Drafts and cancelled quotes are refused.
+ */
+export async function readOwnDocument(
+  supabase: SupabaseClient<Database>,
+  id: string,
+): Promise<SharedDocument> {
+  const table = id.startsWith("credit-") ? "credit_notes" : "documents";
+  const { data, error } = await supabase.from(table).select("content").eq("id", id).maybeSingle();
+  if (error || !data) fail("Couldn't find that document", error);
+  const content = data.content as {
+    status?: string;
+    cancelled?: boolean;
+    business: { logoId: string };
+  };
+  if (id.startsWith("invoice-") && content.status !== "issued") fail("Issue the invoice first", id);
+  if (content.cancelled) fail("A cancelled quote can't be shared", id);
+  const { logoId, ...business } = content.business;
+  let logo = "";
+  if (logoId) {
+    const found = await supabase.from("logos").select("image").eq("id", logoId).maybeSingle();
+    if (found.error) fail("Couldn't read the logo", found.error);
+    logo = found.data?.image ?? "";
+  }
+  return sharedSchema.parse({ ...content, business: { ...business, logo } });
 }
 
 /** `key` stays in the sender's browser and is what allows switching the link off. */
@@ -42,7 +73,7 @@ export async function readShare(token: string): Promise<SharedDocument | null> {
     .eq("token", token)
     .maybeSingle();
   if (error) fail("Couldn't read the link", error);
-  return data?.document ? sharedDocumentSchema.parse(data.document) : null;
+  return data?.document ? sharedSchema.parse(data.document) : null;
 }
 
 /** Deletes the online copy. The link then shows that it is no longer available. */

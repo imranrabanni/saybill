@@ -1,18 +1,23 @@
 // The signed-in account's records are loaded before the page shows, read from memory, and written
 // to the database (account-data.ts). Only the unsaved draft is kept in this browser.
 // Only call these in the browser.
+import { describeChanges } from "./changes";
+import { creditNoteNumber, planCredit, type CreditChoice, type CreditNote } from "./credit";
 import { isIsoDate } from "./dates";
 import {
+  findIssues,
   formatNumber,
   invoiceFromQuote,
   isTrn,
   normalizeTrn,
   taxIdIssues,
+  type Amendment,
   type Business,
   type DocKind,
   type Draft,
   type SavedDoc,
 } from "./document";
+import { ENGLISH_HINT, isEnglishText } from "./text";
 
 const DRAFT_KEY = "saybill.draft";
 
@@ -131,9 +136,15 @@ export interface StoredDoc extends Omit<SavedDoc, "business"> {
   business: Omit<Business, "logo"> & { logoId: string };
 }
 
+export interface StoredCreditNote extends Omit<CreditNote, "business"> {
+  business: StoredDoc["business"];
+}
+
 export interface Data {
+  /** The highest number ever used, so a deleted quote's number is never given out again. */
   counters: Record<DocKind, number>;
   documents: StoredDoc[];
+  creditNotes: StoredCreditNote[];
   /** Each logo is stored once, however many documents use it. */
   logos: Record<string, string>;
 }
@@ -146,7 +157,7 @@ function hash(value: string): string {
   return `${(h >>> 0).toString(36)}-${value.length}`;
 }
 
-function expand(doc: StoredDoc, logos: Data["logos"]): SavedDoc {
+function expand<T extends { business: StoredDoc["business"] }>(doc: T, logos: Data["logos"]) {
   const { logoId, ...business } = doc.business;
   return { ...doc, business: { ...business, logo: logos[logoId] ?? "" } };
 }
@@ -154,7 +165,16 @@ function expand(doc: StoredDoc, logos: Data["logos"]): SavedDoc {
 /** Newest first. */
 export function listDocuments(): SavedDoc[] {
   const data = loadData();
-  return data.documents.map((doc) => expand(doc, data.logos)).reverse();
+  const credited = new Map<string, number>();
+  for (const note of data.creditNotes) {
+    credited.set(note.invoiceId, (credited.get(note.invoiceId) ?? 0) + note.difference + note.vat);
+  }
+  return data.documents
+    .map((doc): SavedDoc => {
+      const amount = credited.get(doc.id);
+      return { ...expand(doc, data.logos), ...(amount ? { credited: amount } : {}) };
+    })
+    .reverse();
 }
 
 export function getDocument(id: string): SavedDoc | null {
@@ -165,13 +185,17 @@ export function saveDocument(
   kind: DocKind,
   draft: Draft,
   business: Business,
-  links: Pick<SavedDoc, "quoteId" | "clientTrn" | "supplyDate"> = {},
+  links: Pick<SavedDoc, "quoteId" | "clientTrn" | "supplyDate" | "additionalTo"> = {},
 ): SavedDoc {
   const identifierIssue = [
     ...taxIdIssues(draft.clientTrn ?? "", draft.clientTin ?? ""),
     ...taxIdIssues(business.trn, business.tin ?? ""),
   ][0];
   if (identifierIssue) throw new Error(identifierIssue.message);
+  const original = links.additionalTo ? getDocument(links.additionalTo) : null;
+  if (links.additionalTo && original?.status !== "issued") {
+    throw new Error("Additional invoices need an issued invoice");
+  }
   const data = loadData();
   const sequence = data.counters[kind] + 1;
   const { logo, ...details } = business;
@@ -179,6 +203,8 @@ export function saveDocument(
   const doc: StoredDoc = {
     ...draft,
     ...links,
+    ...(original ? { originalNumber: original.number } : {}),
+    ...(kind === "invoice" ? { status: "draft" as const } : {}),
     notes: [],
     id: `${kind}-${sequence}`,
     kind,
@@ -186,6 +212,7 @@ export function saveDocument(
     business: { ...details, logoId },
   };
   write("data", {
+    ...data,
     counters: { ...data.counters, [kind]: sequence },
     documents: [...data.documents, doc],
     logos: logo ? { ...data.logos, [logoId]: logo } : data.logos,
@@ -193,19 +220,86 @@ export function saveDocument(
   return expand(doc, { [logoId]: logo });
 }
 
-export function setPaid(id: string, paid: boolean) {
+function replaceDocument(id: string, change: (doc: StoredDoc) => StoredDoc) {
   const data = loadData();
   write("data", {
     ...data,
-    documents: data.documents.map((doc) => (doc.id === id ? { ...doc, paid } : doc)),
+    documents: data.documents.map((doc) => (doc.id === id ? change(doc) : doc)),
   } satisfies Data);
+}
+
+function issuedInvoice(id: string): SavedDoc {
+  const invoice = getDocument(id);
+  if (invoice?.kind !== "invoice" || invoice.status !== "issued") {
+    throw new Error("Only an issued invoice can do that");
+  }
+  return invoice;
+}
+
+export function setPaid(id: string, paid: boolean) {
+  issuedInvoice(id);
+  replaceDocument(id, (doc) => ({ ...doc, paid }));
+}
+
+/** A draft becomes Issued, for good. */
+export function issueInvoice(id: string) {
+  const invoice = getDocument(id);
+  if (invoice?.kind !== "invoice") throw new Error("Invoice not found");
+  if (invoice.status !== "issued") replaceDocument(id, (doc) => ({ ...doc, status: "issued" }));
+}
+
+export function amendInvoice(
+  id: string,
+  draft: Draft,
+  { reason, supplyDate, today }: { reason: string; supplyDate: string; today: string },
+) {
+  const invoice = getDocument(id);
+  if (invoice?.kind !== "invoice") throw new Error("Invoice not found");
+  if (invoice.status === "issued") throw new Error("An issued invoice can't be amended.");
+  if (!reason.trim()) throw new Error("Say why you are changing it.");
+  const issue = findIssues(draft)[0];
+  if (issue) throw new Error(issue.message);
+  if (invoice.business.trn.trim() && !draft.vatEnabled) {
+    throw new Error("Tax invoices include 5% VAT. Switch VAT on.");
+  }
+  const next = { ...draft, ...(isIsoDate(supplyDate) ? { supplyDate } : {}) };
+  const changes = describeChanges(invoice, next);
+  if (changes.length === 0) throw new Error("Nothing has changed yet.");
+  const amendment: Amendment = { date: today, reason: reason.trim(), changes };
+  replaceDocument(id, ({ supplyDate: _old, ...doc }) => ({
+    ...doc,
+    ...next,
+    notes: [],
+    amendments: [...(doc.amendments ?? []), amendment],
+  }));
 }
 
 export function invoiceForQuote(quoteId: string): SavedDoc | null {
   return listDocuments().find((doc) => doc.quoteId === quoteId) ?? null;
 }
 
-/** Turns a quote into a Tax Invoice. A quote already approved returns its existing invoice. */
+/** A quote that can still be cancelled or deleted. */
+function unapprovedQuote(id: string): SavedDoc {
+  const quote = getDocument(id);
+  if (quote?.kind !== "quote") throw new Error("Quote not found");
+  if (invoiceForQuote(id)) throw new Error("An approved quote can't be cancelled or deleted.");
+  return quote;
+}
+
+/** Switch off its share link first: that needs the server. */
+export function cancelQuote(id: string) {
+  unapprovedQuote(id);
+  replaceDocument(id, (doc) => ({ ...doc, cancelled: true }));
+}
+
+/** Switch off its share link first. Its number stays used. */
+export function deleteQuote(id: string) {
+  unapprovedQuote(id);
+  const data = loadData();
+  write("data", { ...data, documents: data.documents.filter((doc) => doc.id !== id) } satisfies Data);
+}
+
+/** Turns a quote into a draft Tax Invoice. A quote already approved returns its existing invoice. */
 export function approveQuote(
   quoteId: string,
   business: Business,
@@ -216,6 +310,7 @@ export function approveQuote(
   if (existing) return existing;
   const quote = getDocument(quoteId);
   if (quote?.kind !== "quote") throw new Error("Quote not found");
+  if (quote.cancelled) throw new Error("A cancelled quote can't be approved");
   if (!isTrn(business.trn)) throw new Error("A 15-digit business TRN is required");
   const tin = clientTin ?? quote.clientTin ?? "";
   const issue = taxIdIssues(clientTrn, tin)[0];
@@ -231,6 +326,53 @@ export function approveQuote(
       ...(isIsoDate(supplyDate) ? { supplyDate } : {}),
     },
   );
+}
+
+/** Oldest first. */
+export function listCreditNotes(invoiceId: string): CreditNote[] {
+  const data = loadData();
+  return data.creditNotes
+    .filter((note) => note.invoiceId === invoiceId)
+    .map((note) => expand(note, data.logos));
+}
+
+export function getCreditNote(id: string): CreditNote | null {
+  const data = loadData();
+  const note = data.creditNotes.find((other) => other.id === id);
+  return note ? expand(note, data.logos) : null;
+}
+
+/** Locked from the moment it is made. */
+export function createCreditNote(
+  invoiceId: string,
+  { reason, choices, today }: { reason: string; choices: "full" | CreditChoice[]; today: string },
+): CreditNote {
+  const invoice = issuedInvoice(invoiceId);
+  if (!reason.trim()) throw new Error("Give the reason for the credit note.");
+  if (!isEnglishText(reason)) throw new Error(ENGLISH_HINT);
+  const data = loadData();
+  const stored = data.documents.find((doc) => doc.id === invoiceId);
+  if (!stored) throw new Error("Invoice not found");
+  const earlier = data.creditNotes.filter((note) => note.invoiceId === invoiceId);
+  const note: StoredCreditNote = {
+    ...planCredit(invoice, earlier, choices),
+    id: `credit-${invoiceId.split("-")[1]}-${earlier.length + 1}`,
+    kind: "creditNote",
+    number: creditNoteNumber(stored.business.name, stored.number, earlier.length + 1),
+    invoiceId,
+    invoiceNumber: stored.number,
+    invoiceDate: stored.issueDate,
+    issueDate: today,
+    reason: reason.trim(),
+    clientName: stored.clientName,
+    clientAddress: stored.clientAddress,
+    clientContact: stored.clientContact,
+    clientEmail: stored.clientEmail,
+    ...(stored.clientTrn ? { clientTrn: stored.clientTrn } : {}),
+    business: stored.business,
+  };
+  write("data", { ...data, creditNotes: [...data.creditNotes, note] } satisfies Data);
+  return expand(note, data.logos);
 }
 
 /** A document's online link. `key` is what allows its owner to switch it off. */

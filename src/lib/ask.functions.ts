@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
+import { LIMIT_REACHED, allowAiRequest } from "./ai-limit.server";
 import { MAX_CLIENT_NAMES, MAX_QUESTION_LENGTH } from "./ask";
 import { understandQuestion } from "./ask.server";
 
@@ -17,8 +18,9 @@ export const readQuestion = createServerFn({ method: "POST" })
       })
       .parse(data),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
     try {
+      if (!(await allowAiRequest(context.supabase))) return LIMIT_REACHED;
       const query = await understandQuestion(data.question, data.today, data.clients);
       return { ok: true as const, query };
     } catch (error) {

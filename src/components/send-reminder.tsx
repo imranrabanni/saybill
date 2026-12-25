@@ -7,6 +7,7 @@ import { z } from "zod";
 import { Field } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { useShareLink } from "@/components/use-share-link";
+import { AI_LIMIT_MESSAGE } from "@/lib/ai-limit";
 import { todayIso } from "@/lib/dates";
 import type { SavedDoc } from "@/lib/document";
 import { reminderFacts, reminderMessage, standardReminder } from "@/lib/reminder";
@@ -39,7 +40,11 @@ export function SendReminder({ doc }: { doc: SavedDoc }) {
     try {
       const [reminder, link] = await Promise.all([
         write({ data: facts }).then(
-          (result) => (result.ok ? result.text : fallback),
+          (result) => {
+            if (result.ok) return result.text;
+            if ("limit" in result) toast.info(`${AI_LIMIT_MESSAGE} This is the standard reminder.`);
+            return fallback;
+          },
           () => fallback,
         ),
         getShareLink(doc),

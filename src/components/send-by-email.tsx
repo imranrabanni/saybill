@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Field } from "@/components/field";
 import { useShareLink } from "@/components/use-share-link";
 import {
@@ -18,17 +19,29 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import type { CreditNote } from "@/lib/credit";
 import type { SavedDoc } from "@/lib/document";
 import { mailtoUrl, shareUrl } from "@/lib/share";
 import { switchOffShareLink } from "@/lib/share.functions";
 import {
   committed,
+  issueInvoice,
   loadShareLink,
+  saveFailedMessage,
   removeShareLink,
   type ShareLink,
 } from "@/lib/storage";
 
-export function SendByEmail({ doc }: { doc: SavedDoc }) {
+export const ISSUE_WARNING =
+  "Once issued, it can no longer be amended or deleted. Corrections need a credit note or an additional invoice.";
+
+interface Props {
+  doc: SavedDoc | CreditNote;
+  /** Called after sending or copying has issued a draft invoice. */
+  onIssued?: () => void;
+}
+
+export function SendByEmail({ doc, onIssued }: Props) {
   const getShareLink = useShareLink();
   const switchOff = useServerFn(switchOffShareLink);
   const [email, setEmail] = useState(doc.clientEmail);
@@ -38,7 +51,32 @@ export function SendByEmail({ doc }: { doc: SavedDoc }) {
   // Kept on screen in case the browser didn't open the email app by itself.
   const [mailto, setMailto] = useState("");
 
+  // What a draft invoice is waiting to do once the owner confirms issuing it.
+  const [waiting, setWaiting] = useState<(() => void) | null>(null);
+
   useEffect(() => setLink(loadShareLink(doc.id)), [doc.id]);
+
+  /** Sending a draft invoice issues it first, after a confirm step. */
+  const issued = (action: () => void) => {
+    if (doc.kind === "invoice" && doc.status !== "issued") setWaiting(() => action);
+    else action();
+  };
+
+  const issueThen = async (action: () => void) => {
+    setBusy(true);
+    try {
+      issueInvoice(doc.id);
+      await committed();
+    } catch (error) {
+      console.error(error);
+      toast.error(saveFailedMessage());
+      return;
+    } finally {
+      setBusy(false);
+      onIssued?.();
+    }
+    action();
+  };
 
   /** This document's link, made on first use. Returns at once when it already exists. */
   const withLink = async (use: (url: string) => void | Promise<void>) => {
@@ -63,22 +101,28 @@ export function SendByEmail({ doc }: { doc: SavedDoc }) {
       return;
     }
     setEmailError(undefined);
-    void withLink((url) => {
-      const href = mailtoUrl(email, doc, url);
-      setMailto(href);
-      window.location.href = href;
-    });
+    issued(
+      () =>
+        void withLink((url) => {
+          const href = mailtoUrl(email, doc, url);
+          setMailto(href);
+          window.location.href = href;
+        }),
+    );
   };
 
   const copy = () =>
-    void withLink(async (url) => {
-      try {
-        await navigator.clipboard.writeText(url);
-        toast.success("Link copied");
-      } catch {
-        toast.info("The link is ready below. Tap Copy link again, or select it.");
-      }
-    });
+    issued(
+      () =>
+        void withLink(async (url) => {
+          try {
+            await navigator.clipboard.writeText(url);
+            toast.success("Link copied");
+          } catch {
+            toast.info("The link is ready below. Tap Copy link again, or select it.");
+          }
+        }),
+    );
 
   const off = async () => {
     if (!link) return;
@@ -107,6 +151,16 @@ export function SendByEmail({ doc }: { doc: SavedDoc }) {
         send();
       }}
     >
+      <ConfirmDialog
+        open={waiting !== null}
+        title={`Issue ${doc.number}?`}
+        description={ISSUE_WARNING}
+        confirmLabel="Issue and continue"
+        onClose={() => setWaiting(null)}
+        onConfirm={() => {
+          if (waiting) void issueThen(waiting);
+        }}
+      />
       <Field
         id="customerEmail"
         label="Customer email"

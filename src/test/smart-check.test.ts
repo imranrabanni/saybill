@@ -11,6 +11,7 @@ const draft = (price: string, clientName = "Blue Cafe") => ({
 });
 const doc = (id: string, price: string, kind: DocKind = "invoice", client = "Blue Cafe"): SavedDoc => ({
   ...draft(price, client), id, number: id, kind, business: TEST_BUSINESS,
+  ...(kind === "invoice" ? { status: "issued" as const } : {}),
 });
 
 describe("Smart check", () => {
@@ -44,7 +45,7 @@ describe("Smart check", () => {
 
   it("uses the exact median for odd and even histories rather than an outlier-sensitive average", () => {
     const history = [doc("1", "100"), doc("2", "100.01"), doc("3", "10000")];
-    expect(smartCheck("quote", draft("201"), history.map((d) => ({ ...d, kind: "quote" })))[0]?.kind).toBe("high_amount");
+    expect(smartCheck("quote", draft("201"), history.map((d) => ({ ...d, kind: "quote" as const })))[0]?.kind).toBe("high_amount");
     const even = [doc("1", "90"), doc("2", "100"), doc("3", "100.01"), doc("4", "110")];
     expect(smartCheck("invoice", draft("200.01"), even)).toEqual([]);
     expect(smartCheck("invoice", draft("200.02"), even)[0]?.kind).toBe("high_amount");

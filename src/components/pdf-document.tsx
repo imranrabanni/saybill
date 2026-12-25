@@ -2,6 +2,7 @@ import { Download, Printer } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import type { CreditNote } from "@/lib/credit";
 import type { SavedDoc } from "@/lib/document";
 
 /** iPhones and iPads save files through the share sheet; everywhere else a normal download works. */
@@ -29,7 +30,7 @@ async function deliverFile(blob: Blob, filename: string) {
 }
 
 /** Builds the PDF once, shows its pages, and offers download and print. */
-export function PdfDocument({ doc }: { doc: SavedDoc }) {
+export function PdfDocument({ doc }: { doc: SavedDoc | CreditNote }) {
   const pages = useRef<HTMLDivElement>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
   const [ready, setReady] = useState(false);
@@ -38,8 +39,8 @@ export function PdfDocument({ doc }: { doc: SavedDoc }) {
   useEffect(() => {
     let cancelled = false;
     const render = async () => {
-      const { buildPdf } = await import("@/lib/pdf");
-      const pdf = buildPdf(doc);
+      const { buildPdf, buildCreditNotePdf } = await import("@/lib/pdf");
+      const pdf = doc.kind === "creditNote" ? buildCreditNotePdf(doc) : buildPdf(doc);
       if (cancelled) return;
       setBlob(pdf.output("blob"));
 

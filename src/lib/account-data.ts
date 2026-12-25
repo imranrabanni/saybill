@@ -4,7 +4,13 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 
 import type { Business } from "./document";
-import type { Account, AccountRecords, ShareLink, StoredDoc } from "./storage";
+import type {
+  Account,
+  AccountRecords,
+  ShareLink,
+  StoredCreditNote,
+  StoredDoc,
+} from "./storage";
 
 const PAGE = 1000;
 
@@ -27,7 +33,7 @@ async function all<T>(
 
 async function loadRecords(): Promise<AccountRecords> {
   const exact = { count: "exact" } as const;
-  const [settings, documentRows, logoRows, linkRows] = await Promise.all([
+  const [settings, documentRows, logoRows, linkRows, noteRows, counterRows] = await Promise.all([
     supabase.from("business_settings").select("details").maybeSingle(),
     all((from, to) =>
       supabase.from("documents").select("content", exact).order("position").range(from, to),
@@ -40,20 +46,24 @@ async function loadRecords(): Promise<AccountRecords> {
         .order("document_id")
         .range(from, to),
     ),
+    all((from, to) =>
+      supabase.from("credit_notes").select("content", exact).order("position").range(from, to),
+    ),
+    supabase.from("document_counters").select("kind, last"),
   ]);
   if (settings.error) throw settings.error;
+  if (counterRows.error) throw counterRows.error;
 
   const documents = documentRows.map((row) => row.content as unknown as StoredDoc);
-  // Documents are never deleted, so the highest number used is the counter.
+  // Kept by the database, so deleting a quote never frees its number.
   const counters = { quote: 0, invoice: 0 };
-  for (const doc of documents) {
-    counters[doc.kind] = Math.max(counters[doc.kind], Number(doc.id.split("-")[1]));
-  }
+  for (const row of counterRows.data) counters[row.kind as keyof typeof counters] = row.last;
   return {
     business: (settings.data?.details ?? {}) as Partial<Business>,
     data: {
       counters,
       documents,
+      creditNotes: noteRows.map((row) => row.content as unknown as StoredCreditNote),
       logos: Object.fromEntries(logoRows.map((row) => [row.id, row.image])),
     },
     links: Object.fromEntries(
@@ -108,6 +118,23 @@ async function persist(userId: string, next: AccountRecords, previous: AccountRe
           .select("id");
         if (error || !data.length) throw error ?? new Error("Document not updated");
       }
+    }
+    const kept = new Set(next.data.documents.map((doc) => doc.id));
+    for (const doc of previous.data.documents) {
+      if (kept.has(doc.id)) continue;
+      const { data, error } = await supabase
+        .from("documents")
+        .delete()
+        .eq("user_id", userId)
+        .eq("id", doc.id)
+        .select("id");
+      if (error || !data.length) throw error ?? new Error("Document not deleted");
+    }
+    const earlier = new Set(previous.data.creditNotes.map((note) => note.id));
+    for (const note of next.data.creditNotes) {
+      if (earlier.has(note.id)) continue;
+      const content = note as unknown as NonNullable<Json>;
+      check(await supabase.from("credit_notes").insert({ user_id: userId, id: note.id, content }));
     }
   }
 

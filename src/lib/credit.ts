@@ -1,0 +1,160 @@
+// Credit notes against issued invoices, in whole fils. A line can never give back more than it
+// has left, so all the notes on an invoice together can never take it below zero.
+import type { Business, SavedDoc, DraftItem } from "./document";
+import { formatAmount, lineVats, netAmount, parseAmount, parseQuantity } from "./money";
+
+export interface CreditLine {
+  itemId: string;
+  description: string;
+  /** Empty when credited by amount. */
+  quantity: string;
+  /** Without VAT. */
+  net: number;
+  vat: number;
+}
+
+export interface CreditNote {
+  id: string;
+  kind: "creditNote";
+  number: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  invoiceDate: string;
+  issueDate: string;
+  reason: string;
+  lines: CreditLine[];
+  /** Without VAT: the value before this note, what it takes off and what is left. */
+  originalValue: number;
+  difference: number;
+  correctedValue: number;
+  /** VAT on the difference. */
+  vat: number;
+  clientName: string;
+  clientAddress: string;
+  clientContact: string;
+  clientEmail: string;
+  clientTrn?: string;
+  /** As on the invoice. */
+  business: Business;
+}
+
+export interface CreditChoice {
+  itemId: string;
+  by: "quantity" | "amount";
+  value: string;
+}
+
+export interface CreditableLine {
+  item: DraftItem;
+  /** The line's whole value and VAT, then what is still left to credit. */
+  net: number;
+  vat: number;
+  netLeft: number;
+  vatLeft: number;
+  /** In thousandths. */
+  quantityLeft: number;
+}
+
+type Earlier = Pick<CreditNote, "lines" | "difference">[];
+
+export function creditableLines(invoice: SavedDoc, earlier: Earlier): CreditableLine[] {
+  const vats = invoice.vatEnabled ? lineVats(invoice.items) : [];
+  const done = earlier.flatMap((note) => note.lines);
+  return invoice.items.map((item, index) => {
+    const net = netAmount(item, invoice.vatEnabled) ?? 0;
+    const vat = vats[index] ?? 0;
+    let netLeft = net;
+    let vatLeft = vat;
+    let quantityLeft = parseQuantity(item.quantity) ?? 0;
+    for (const line of done.filter((other) => other.itemId === item.id)) {
+      netLeft -= line.net;
+      vatLeft -= line.vat;
+      quantityLeft -= parseQuantity(line.quantity) ?? 0;
+    }
+    if (netLeft <= 0 && vatLeft <= 0) quantityLeft = 0;
+    return { item, net, vat, netLeft, vatLeft, quantityLeft: Math.max(0, quantityLeft) };
+  });
+}
+
+/** `whole * part / of`, rounded half up. */
+const share = (whole: number, part: number, of: number) =>
+  Number((BigInt(whole) * BigInt(part) * 2n + BigInt(of)) / (BigInt(of) * 2n));
+
+/** 2500 (thousandths) -> "2.5" */
+export const formatQuantity = (thousandths: number) => String(thousandths / 1000);
+
+function creditLine(line: CreditableLine, choice: CreditChoice | "all"): CreditLine {
+  const { item, net, vat, netLeft, vatLeft, quantityLeft } = line;
+  const whole = parseQuantity(item.quantity) ?? 0;
+  const name = `"${item.description}"`;
+  const made = (quantity: string, amount: number, tax: number) => ({
+    itemId: item.id,
+    description: item.description,
+    quantity,
+    net: amount,
+    vat: amount === netLeft ? vatLeft : Math.min(tax, vatLeft),
+  });
+
+  if (choice === "all") {
+    const untouched = quantityLeft > 0 && netLeft === share(net, quantityLeft, whole);
+    return made(untouched ? formatQuantity(quantityLeft) : "", netLeft, vatLeft);
+  }
+  if (choice.by === "quantity") {
+    const quantity = parseQuantity(choice.value);
+    if (quantity === null) throw new Error(`Enter the quantity to credit for ${name}.`);
+    if (quantity > quantityLeft) {
+      throw new Error(`Only ${formatQuantity(quantityLeft)} of ${name} can still be credited.`);
+    }
+    const amount = quantity === quantityLeft ? netLeft : Math.min(netLeft, share(net, quantity, whole));
+    return made(formatQuantity(quantity), amount, share(vat, quantity, whole));
+  }
+  const amount = parseAmount(choice.value);
+  if (!amount) throw new Error(`Enter the amount to credit for ${name}.`);
+  if (amount > netLeft) {
+    throw new Error(`Only AED ${formatAmount(netLeft)} (before VAT) of ${name} can still be credited.`);
+  }
+  return made("", amount, share(vat, amount, net));
+}
+
+/** The lines and figures of the next credit note, or an Error saying what to change. */
+export function planCredit(invoice: SavedDoc, earlier: Earlier, choices: "full" | CreditChoice[]) {
+  const available = creditableLines(invoice, earlier).filter(
+    (line) => line.netLeft > 0 || line.vatLeft > 0,
+  );
+  if (available.length === 0) throw new Error("This invoice has already been credited in full.");
+  const lines =
+    choices === "full"
+      ? available.map((line) => creditLine(line, "all"))
+      : choices.map((choice) => {
+          const line = available.find((other) => other.item.id === choice.itemId);
+          if (!line) throw new Error("That line has already been credited in full.");
+          return creditLine(line, choice);
+        });
+  if (lines.length === 0) throw new Error("Choose at least one line to credit.");
+
+  const value = invoice.items.reduce(
+    (sum, item) => sum + (netAmount(item, invoice.vatEnabled) ?? 0),
+    0,
+  );
+  const originalValue = value - earlier.reduce((sum, note) => sum + note.difference, 0);
+  const difference = lines.reduce((sum, line) => sum + line.net, 0);
+  return {
+    lines,
+    originalValue,
+    difference,
+    correctedValue: originalValue - difference,
+    vat: lines.reduce((sum, line) => sum + line.vat, 0),
+  };
+}
+
+/** "The Bridge Hub" and INV-003: TBH-CN-003, then TBH-CN-003-2. */
+export function creditNoteNumber(businessName: string, invoiceNumber: string, nth: number) {
+  const initials = (businessName.match(/[A-Za-z0-9]+(?:['’][A-Za-z]+)*/g) ?? [])
+    .map((word) => word.charAt(0).toUpperCase())
+    .join("");
+  const digits = invoiceNumber.replace(/\D/g, "");
+  return `${initials}-CN-${digits}${nth > 1 ? `-${nth}` : ""}`;
+}
+
+export const creditNoteName = (business: Pick<Business, "trn">) =>
+  business.trn.trim() ? "Tax Credit Note" : "Credit Note";

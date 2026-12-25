@@ -3,6 +3,7 @@ import { Camera, ImageUp, LoaderCircle, Mic, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { AI_LIMIT_MESSAGE } from "@/lib/ai-limit";
 import {
   isAcceptablePhoto,
   MAX_AUDIO_BYTES,
@@ -94,11 +95,11 @@ export function JobInputButtons({ disabled, onText, onBusyChange }: Props) {
   };
 
   const deliver = (
-    result: { ok: boolean; text?: string },
+    result: { ok: boolean; text?: string; limit?: boolean },
     nothingFound: string,
     failed: string,
   ) => {
-    if (!result.ok) finish(failed);
+    if (!result.ok) finish(result.limit ? AI_LIMIT_MESSAGE : failed);
     else if (!result.text) finish(nothingFound);
     else if (!onText(result.text)) {
       finish("There isn't room for that in the box. Delete some text and try again.");

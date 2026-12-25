@@ -12,6 +12,7 @@ const invoice: SavedDoc = {
   id: "arabic-test-invoice",
   kind: "invoice",
   number: "INV-001",
+  status: "issued",
   clientName: "Blue Cafe",
   dueDate: "2026-12-10",
   items: [{ id: "item", code: "", description: "Work", quantity: "1", unitPrice: "1000" }],

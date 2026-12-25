@@ -6,6 +6,7 @@ import { useMemo } from "react";
 
 import { PdfDocument } from "@/components/pdf-document";
 import { Button } from "@/components/ui/button";
+import type { CreditNote } from "@/lib/credit";
 import type { SavedDoc } from "@/lib/document";
 import { documentName } from "@/lib/share";
 import { getSharedDocument } from "@/lib/share.functions";
@@ -33,10 +34,11 @@ function SharedPage() {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
-  const doc = useMemo<SavedDoc | null>(
-    () => (data?.document ? { ...(data.document as SavedDoc), notes: [] } : null),
-    [data],
-  );
+  const doc = useMemo<SavedDoc | CreditNote | null>(() => {
+    if (!data?.document) return null;
+    const shared = data.document as SavedDoc | CreditNote;
+    return shared.kind === "creditNote" ? shared : { ...shared, notes: [] };
+  }, [data]);
 
   return (
     <>

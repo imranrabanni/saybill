@@ -9,17 +9,14 @@ import { DraftEditor } from "@/components/draft-editor";
 import { JobInputButtons } from "@/components/job-input-buttons";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { SmartCheckDialog } from "@/components/smart-check-dialog";
+import { AI_LIMIT_MESSAGE } from "@/lib/ai-limit";
 import { formatDate, todayIso } from "@/lib/dates";
 import {
+  businessProblem,
   draftFromExtraction,
   emptyDraft,
   findIssues,
-  isBusinessReady,
-  taxIdIssues,
   type DocKind,
   type SavedDoc,
 } from "@/lib/document";
@@ -67,7 +64,8 @@ function Home() {
   const [documents, setDocuments] = useState<SavedDoc[] | null>(null);
   const [needsDetails, setNeedsDetails] = useState(false);
   const [taxRegistered, setTaxRegistered] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // The message to show when the description could not be read.
+  const [failed, setFailed] = useState("");
   const [saveCheck, setSaveCheck] = useState<{ kind: DocKind; warnings: SmartWarning[] } | null>(null);
   const [scrollToPreview, setScrollToPreview] = useState(0);
   // Recording, or waiting for a recording or photo to become text.
@@ -96,16 +94,22 @@ function Home() {
     mutationFn: async (text: string) => {
       const today = todayIso();
       const result = await extract({ data: { text, today } });
-      if (!result.ok) throw new Error("Extraction failed");
+      if (!result.ok) {
+        throw new Error("limit" in result ? AI_LIMIT_MESSAGE : "Extraction failed");
+      }
       return draftFromExtraction(result.extraction, today);
     },
-    onMutate: () => setFailed(false),
+    onMutate: () => setFailed(""),
     onSuccess: (draft) => {
       setState((current) => current && { ...current, draft });
       setScrollToPreview((n) => n + 1);
     },
-    onError: () => {
-      setFailed(true);
+    onError: (error) => {
+      setFailed(
+        error.message === AI_LIMIT_MESSAGE
+          ? `${AI_LIMIT_MESSAGE} Fill in the form below.`
+          : "Sorry, we couldn't read that automatically just now. Your text is still here: fill in the form below by hand, or try again.",
+      );
       // Keep anything already filled in; otherwise open a blank form.
       setState(
         (current) => current && { ...current, draft: current.draft ?? emptyDraft(todayIso()) },
@@ -125,17 +129,9 @@ function Home() {
     if (!state?.draft || saving.current) return;
     if (findIssues(state.draft).length > 0) return;
     const business = loadBusiness();
-    if (!isBusinessReady(business)) {
-      toast.error("Add your business name, in English, in Settings first.");
-      return;
-    }
-    const identifierIssue = taxIdIssues(business.trn, business.tin ?? "")[0];
-    if (identifierIssue) {
-      toast.error(`Settings: ${identifierIssue.message}`);
-      return;
-    }
-    if (kind === "invoice" && business.trn.trim() && !state.draft.vatEnabled) {
-      toast.error("Tax invoices include 5% VAT. Switch VAT on, or save as a Quote.");
+    const problem = businessProblem(business, kind, state.draft.vatEnabled);
+    if (problem) {
+      toast.error(problem);
       return;
     }
     if (!confirmed) {
@@ -151,7 +147,7 @@ function Home() {
       await committed();
       storeDraft({ text: "", draft: null });
       setState({ text: "", draft: null });
-      toast.success(`Saved as ${saved.number}`);
+      toast.success(`Saved as ${saved.number}${kind === "invoice" ? " (draft)" : ""}`);
       void navigate({ to: "/documents/$id", params: { id: saved.id } });
     } catch (error) {
       console.error(error);
@@ -163,29 +159,13 @@ function Home() {
 
   return (
     <>
-      <AlertDialog open={saveCheck !== null} onOpenChange={(open) => { if (!open) setSaveCheck(null); }}>
-        <AlertDialogContent className="max-h-[90dvh] overflow-y-auto">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Smart check</AlertDialogTitle>
-            <AlertDialogDescription>
-              Please check these warnings before saving. Nothing has been saved yet.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <ul className="space-y-3">
-            {saveCheck?.warnings.map((warning) => (
-              <li key={warning.kind} className="rounded-lg border border-orange bg-orange/5 p-3 text-sm">
-                {warning.message}
-              </li>
-            ))}
-          </ul>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="min-h-12">Go back and check</AlertDialogCancel>
-            <AlertDialogAction className="min-h-12" onClick={() => { if (saveCheck) void save(saveCheck.kind, true); }}>
-              Save anyway
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <SmartCheckDialog
+        warnings={saveCheck?.warnings ?? null}
+        onClose={() => setSaveCheck(null)}
+        onSaveAnyway={() => {
+          if (saveCheck) void save(saveCheck.kind, true);
+        }}
+      />
       <main className="mx-auto max-w-2xl space-y-8 px-4 py-6">
         {needsDetails && (
           <p className="rounded-lg border border-orange p-4 text-sm">
@@ -250,8 +230,7 @@ function Home() {
 
         {failed && (
           <p role="alert" className="rounded-lg border border-orange bg-orange/5 p-4 text-sm">
-            Sorry, we couldn't read that automatically just now. Your text is still here: fill in
-            the form below by hand, or try again.
+            {failed}
           </p>
         )}
 
@@ -264,7 +243,7 @@ function Home() {
               onChange={(draft) => setState({ ...state, draft })}
               onSave={(kind) => void save(kind)}
               onDiscard={() => {
-                setFailed(false);
+                setFailed("");
                 setState({ ...state, draft: null });
               }}
             />
@@ -298,6 +277,8 @@ function Home() {
                       <span className="block truncate font-semibold">{doc.clientName}</span>
                       <span className="block text-sm text-muted-foreground">
                         {doc.number} · {formatDate(doc.issueDate)}
+                        {doc.status === "draft" && " · Draft"}
+                        {doc.cancelled && " · Cancelled"}
                       </span>
                     </span>
                     <span className="shrink-0 font-bold tabular-nums text-navy dark:text-foreground">

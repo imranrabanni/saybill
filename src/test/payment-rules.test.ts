@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { emptyDraft, invoiceStatus } from "@/lib/document";
 import { isSafeReminder, reminderFacts, standardReminder } from "@/lib/reminder";
-import { getDocument, saveDocument, setPaid } from "@/lib/storage";
+import { getDocument, issueInvoice, saveDocument, setPaid } from "@/lib/storage";
 import { todayIso } from "@/lib/dates";
 
 import { signInTestAccount, TEST_BUSINESS } from "./account";
@@ -24,15 +24,22 @@ describe("paid and overdue", () => {
   beforeEach(() => signInTestAccount());
 
   it("is overdue only when unpaid and past the due date", () => {
-    const due = { dueDate: "2026-12-20" };
+    const due = {
+      dueDate: "2026-12-20",
+      status: "issued" as const,
+      items: [{ id: "a", code: "", description: "Painting", quantity: "1", unitPrice: "100" }],
+      vatEnabled: true,
+      advance: "",
+    };
     expect(invoiceStatus(due, "2026-12-20")).toBe("Unpaid");
     expect(invoiceStatus(due, "2026-12-21")).toBe("Overdue");
     expect(invoiceStatus({ ...due, paid: true }, "2026-12-21")).toBe("Paid");
-    expect(invoiceStatus({ dueDate: "" }, "2026-12-21")).toBe("Unpaid");
+    expect(invoiceStatus({ ...due, dueDate: "" }, "2026-12-21")).toBe("Unpaid");
   });
 
   it("marks an invoice as paid, and undoes it", () => {
     const { id } = saveOverdueInvoice();
+    issueInvoice(id);
     setPaid(id, true);
     expect(invoiceStatus(getDocument(id)!, todayIso())).toBe("Paid");
     setPaid(id, false);
@@ -53,7 +60,7 @@ describe("payment reminder", () => {
   it("uses the invoice's number, amount due and due date", () => {
     const invoice = saveOverdueInvoice();
     expect(
-      reminderFacts({ ...invoice, dueDate: "2026-12-09", advance: "50" }, "2026-12-25"),
+      reminderFacts({ ...invoice, status: "issued", dueDate: "2026-12-09", advance: "50" }, "2026-12-25"),
     ).toEqual({ ...facts, amount: "AED 1,000.00" });
   });
 

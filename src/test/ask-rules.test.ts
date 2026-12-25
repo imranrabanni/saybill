@@ -8,6 +8,7 @@ const doc = (kind: DocKind, id: string, client: string, price: string): SavedDoc
   id,
   kind,
   number: id,
+  ...(kind === "invoice" ? { status: "issued" as const } : {}),
   clientName: client,
   dueDate: "2026-12-10",
   items: [{ id: "i", code: "", description: "Work", quantity: "1", unitPrice: price }],

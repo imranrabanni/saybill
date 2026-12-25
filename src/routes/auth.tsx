@@ -24,7 +24,13 @@ function AuthPage() {
   const { userId } = useAccount();
   if (userId) return <Navigate to="/" replace />;
   return (
-    <main className="mx-auto max-w-md px-4 py-6">
+    <main className="mx-auto max-w-md space-y-4 px-4 py-4">
+      <section aria-label="What SayBill does" className="rounded-lg border border-orange bg-orange/5 p-3">
+        <p className="text-sm">
+          Say or type a job in English, Arabic, Urdu or Hindi and get a quote or invoice with UAE
+          VAT. Turn an approved quote into a tax invoice, and track what is unpaid.
+        </p>
+      </section>
       <SignInCard />
     </main>
   );

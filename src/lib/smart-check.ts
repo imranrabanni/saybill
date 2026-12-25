@@ -1,4 +1,11 @@
-import { findIssues, type DocKind, type Draft, type SavedDoc } from "./document";
+import {
+  counts,
+  findIssues,
+  isFullyCredited,
+  type DocKind,
+  type Draft,
+  type SavedDoc,
+} from "./document";
 import { computeTotals, formatAmount } from "./money";
 
 export interface SmartWarning {
@@ -7,7 +14,8 @@ export interface SmartWarning {
 }
 
 const clientKey = (name: string) => name.trim().toLowerCase().replace(/\s+/g, " ");
-const totalOf = (doc: Draft) => computeTotals(doc.items, doc.vatEnabled, doc.advance).total;
+const totalOf = (doc: Draft & Pick<SavedDoc, "credited">) =>
+  computeTotals(doc.items, doc.vatEnabled, doc.advance).total - (doc.credited ?? 0);
 
 /** Optional cautions only: required fields remain the existing editor's responsibility. */
 export function smartCheck(kind: DocKind, draft: Draft, saved: SavedDoc[]): SmartWarning[] {
@@ -16,6 +24,8 @@ export function smartCheck(kind: DocKind, draft: Draft, saved: SavedDoc[]): Smar
   // or counted together when establishing the baseline.
   const history = saved.filter((doc) =>
     doc.kind === kind && clientKey(doc.clientName) === clientKey(draft.clientName) &&
+    // Drafts, cancelled quotes and fully credited invoices are not history.
+    counts(doc) && !isFullyCredited(doc) &&
     findIssues(doc).length === 0,
   );
   const amount = totalOf(draft);

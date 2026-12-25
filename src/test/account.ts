@@ -18,7 +18,7 @@ export const TEST_BUSINESS: Business = {
 
 const blank = (): AccountRecords => ({
   business: {},
-  data: { counters: { quote: 0, invoice: 0 }, documents: [], logos: {} },
+  data: { counters: { quote: 0, invoice: 0 }, documents: [], creditNotes: [], logos: {} },
   links: {},
 });
 

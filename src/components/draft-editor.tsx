@@ -1,4 +1,5 @@
 import { Plus, Trash2 } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { Field } from "@/components/field";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,10 @@ interface Props {
   onChange: (draft: Draft) => void;
   onSave: (kind: DocKind) => void;
   onDiscard: () => void;
+  /** Set when the form can only make or change an invoice. */
+  invoiceOnly?: { heading: string; saveLabel: string };
+  /** Extra fields just above the save buttons. */
+  children?: ReactNode;
 }
 
 function focusField(id: string) {
@@ -28,7 +33,8 @@ function focusField(id: string) {
   element?.focus({ preventScroll: true });
 }
 
-export function DraftEditor({ draft, taxRegistered, onChange, onSave, onDiscard }: Props) {
+export function DraftEditor(props: Props) {
+  const { draft, taxRegistered, onChange, onSave, onDiscard, invoiceOnly, children } = props;
   const issues = findIssues(draft);
   const totals = computeTotals(draft.items, draft.vatEnabled, draft.advance);
   const vats = taxRegistered && draft.vatEnabled ? lineVats(draft.items) : null;
@@ -69,10 +75,10 @@ export function DraftEditor({ draft, taxRegistered, onChange, onSave, onDiscard 
     <section id="preview" aria-labelledby="preview-heading" className="scroll-mt-4 space-y-6">
       <div className="flex items-center justify-between gap-3">
         <h2 id="preview-heading" className="font-display text-xl font-bold text-navy dark:text-foreground">
-          Check the details
+          {invoiceOnly?.heading ?? "Check the details"}
         </h2>
         <Button variant="link" className="h-12 px-2 text-brand-blue" onClick={onDiscard}>
-          Discard
+          {invoiceOnly ? "Cancel" : "Discard"}
         </Button>
       </div>
 
@@ -119,8 +125,17 @@ export function DraftEditor({ draft, taxRegistered, onChange, onSave, onDiscard 
         <p className="text-sm text-muted-foreground">Optional: TRN has 15 digits and TIN has 10. TIN fills from a valid TRN; you can edit it.</p>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Date" type="date" {...field("issueDate")} />
-          <Field label="Due date (optional)" type="date" {...field("dueDate")} />
+          <Field
+            label={invoiceOnly ? "Due date (optional)" : "Due date / Valid until (optional)"}
+            type="date"
+            {...field("dueDate")}
+          />
         </div>
+        {!invoiceOnly && (
+          <p className="text-sm text-muted-foreground">
+            This date prints as Due Date on an invoice and Valid Until on a quote.
+          </p>
+        )}
         <Field label="Reference (optional)" {...field("reference")} />
         <Field label="Scope (optional)" multiline {...field("scope")} />
       </div>
@@ -259,14 +274,22 @@ export function DraftEditor({ draft, taxRegistered, onChange, onSave, onDiscard 
         </dl>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Button className="h-14 text-base" onClick={() => save("invoice")}>
-          Save as Invoice
+      {children}
+
+      {invoiceOnly ? (
+        <Button className="h-14 w-full text-base" onClick={() => save("invoice")}>
+          {invoiceOnly.saveLabel}
         </Button>
-        <Button variant="secondary" className="h-14 text-base" onClick={() => save("quote")}>
-          Save as Quote
-        </Button>
-      </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Button className="h-14 text-base" onClick={() => save("invoice")}>
+            Save as Invoice
+          </Button>
+          <Button variant="secondary" className="h-14 text-base" onClick={() => save("quote")}>
+            Save as Quote
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

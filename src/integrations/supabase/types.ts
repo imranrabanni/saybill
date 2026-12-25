@@ -14,6 +14,25 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_usage: {
+        Row: {
+          day: string
+          requests: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          day: string
+          requests: number
+          user_id: string
+        }
+        Update: {
+          day?: string
+          requests?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
       business_settings: {
         Row: {
           details: NonNullable<Json>
@@ -29,6 +48,61 @@ export type Database = {
         Update: {
           details?: NonNullable<Json>
           updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      credit_notes: {
+        Row: {
+          content: NonNullable<Json>
+          created_at: string
+          id: string
+          invoice_id: string
+          position: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          content: NonNullable<Json>
+          created_at?: string
+          id: string
+          invoice_id?: never
+          position?: never
+          user_id?: string
+        }
+        Update: {
+          content?: NonNullable<Json>
+          created_at?: string
+          id?: string
+          invoice_id?: never
+          position?: never
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "credit_notes_user_id_invoice_id_fkey"
+            columns: ["user_id", "invoice_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["user_id", "id"]
+          },
+        ]
+      }
+      document_counters: {
+        Row: {
+          kind: string
+          last: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          kind: string
+          last: number
+          user_id: string
+        }
+        Update: {
+          kind?: string
+          last?: number
           user_id?: string
         }
         Relationships: []
@@ -129,7 +203,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      use_ai_request: { Args: Record<PropertyKey, never>; Returns: boolean }
     }
     Enums: {
       [_ in never]: never

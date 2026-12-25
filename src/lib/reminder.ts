@@ -2,8 +2,8 @@
 import { z } from "zod";
 
 import { formatDate } from "./dates";
-import { invoiceStatus, type SavedDoc } from "./document";
-import { computeTotals, formatAmount } from "./money";
+import { amountDue, invoiceStatus, type SavedDoc } from "./document";
+import { formatAmount } from "./money";
 import { toLatin } from "./text";
 
 export const reminderFactsSchema = z.object({
@@ -19,7 +19,7 @@ export type ReminderFacts = z.infer<typeof reminderFactsSchema>;
 export function reminderFacts(doc: SavedDoc, today: string): ReminderFacts {
   return {
     number: doc.number,
-    amount: `AED ${formatAmount(computeTotals(doc.items, doc.vatEnabled, doc.advance).total)}`,
+    amount: `AED ${formatAmount(amountDue(doc))}`,
     dueDate: formatDate(doc.dueDate),
     overdue: invoiceStatus(doc, today) === "Overdue",
   };
