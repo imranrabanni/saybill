@@ -4,7 +4,7 @@ import { z } from "zod";
 import { formatDate } from "./dates";
 import { invoiceStatus, type SavedDoc } from "./document";
 import { computeTotals, formatAmount } from "./money";
-import { isEnglishText } from "./text";
+import { toLatin } from "./text";
 
 export const reminderFactsSchema = z.object({
   number: z.string().regex(/^INV-\d{3,9}$/),
@@ -31,12 +31,31 @@ export function standardReminder({ number, amount, dueDate, overdue }: ReminderF
   return `This is a friendly reminder that invoice ${number} for ${amount}${due} is still unpaid. We would be grateful if you could arrange payment. If you have already paid, please ignore this message.`;
 }
 
-/** The facts must appear exactly, with no other figure, link or blank to fill in. */
-export function isSafeReminder(text: string, { number, amount, dueDate }: ReminderFacts): boolean {
+// The only words AI wording may use around the facts. Anything else, such as a fee or a deadline,
+// means the standard text is used instead.
+const WORDS = new Set(
+  `a about all already am amount an and any appreciate appreciated are arrange arranged as at attention
+  be been but can check convenience could date dear disregard due for friendly from gentle grateful had has
+  have hello hope if ignore in invoice is it its just kind kindly know let like look made may message
+  much not note of on once or our outstanding paid payment please polite received remain remains remind
+  reminder settle settled so still thank thanks that the there this to unpaid us very was we we'd we're were
+  when which will with would writing yet you you've your`.split(/\s+/),
+);
+const OVERDUE_WORDS = new Set(["overdue", "past", "passed"]);
+
+/** The facts must appear exactly, with only allowed words around them. */
+export function isSafeReminder(
+  text: string,
+  { number, amount, dueDate, overdue }: ReminderFacts,
+): boolean {
   const facts = [number, amount, dueDate].filter(Boolean);
-  if (!facts.every((fact) => text.includes(fact))) return false;
-  const rest = facts.reduce((left, fact) => left.split(fact).join(""), text);
-  return text.length <= 600 && isEnglishText(text) && !/\d|%|@|\[|\{|<|https?:|www\./i.test(rest);
+  if (text.length > 600 || !facts.every((fact) => text.includes(fact))) return false;
+  const rest = toLatin(facts.reduce((left, fact) => left.split(fact).join(" "), text));
+  // No other figures, symbols, links or blanks to fill in.
+  if (!/^[A-Za-z\s.,;:'!?()-]*$/.test(rest)) return false;
+  return (rest.toLowerCase().match(/[a-z']+/g) ?? []).every(
+    (word) => WORDS.has(word) || (overdue && OVERDUE_WORDS.has(word)),
+  );
 }
 
 export const reminderMessage = (reminder: string, link: string, businessName: string) =>

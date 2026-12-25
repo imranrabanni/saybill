@@ -3,11 +3,11 @@ import { streamResponse } from "@lovable.dev/ai-gateway";
 import type { ReminderFacts } from "./reminder";
 
 const INSTRUCTIONS = `You write the body of a short, polite payment reminder for a small business in the UAE.
-You are given JSON facts. Reply with two or three plain English sentences and nothing else.
+You are given JSON facts. Reply with two or three plain English sentences in simple, everyday words and nothing else.
 
 Rules:
 - Include "number", "amount" and, unless it is empty, "dueDate", each copied exactly as given.
-- If overdue is true, the due date has passed. Otherwise the invoice is unpaid but not yet late.
+- If overdue is true, the due date has passed. Otherwise just say it is unpaid and do not mention lateness.
 - Say that if payment has already been made, they can ignore the message.
 - Do not add anything else: no names, greeting, sign-off, links, other numbers or dates, fees, penalties, deadlines, threats, payment methods or promises.`;
 

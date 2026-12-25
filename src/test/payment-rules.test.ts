@@ -77,6 +77,14 @@ describe("payment reminder", () => {
     expect(isSafeReminder(standardReminder({ ...facts, dueDate: "" }), facts)).toBe(false);
   });
 
+  it("never calls an invoice overdue before its due date has passed", () => {
+    const early = { ...facts, overdue: false };
+    expect(isSafeReminder(standardReminder(early), early)).toBe(true);
+    expect(
+      isSafeReminder("Invoice INV-001 for AED 1,050.00, due 9 Dec 2026, is overdue.", early),
+    ).toBe(false);
+  });
+
   it("rejects AI wording that changes or invents anything", () => {
     const good = "Invoice INV-001 for AED 1,050.00 was due on 9 Dec 2026.";
     expect(isSafeReminder(good, facts)).toBe(true);
@@ -86,6 +94,7 @@ describe("payment reminder", () => {
       `${good} Please pay within 7 days.`,
       `${good} Pay at https://pay.example`,
       `Dear [name], ${good}`,
+      `${good} A late fee applies. Please pay tomorrow.`,
     ]) {
       expect(isSafeReminder(bad, facts)).toBe(false);
     }
