@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronRight, FileText, LoaderCircle } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -44,29 +44,11 @@ import {
   type StoredDraft,
 } from "@/lib/storage";
 
-const TITLE = "SayBill — Quotes and invoices from plain words";
-const DESCRIPTION =
-  "Describe the job in English, Arabic, Urdu or Hindi and get a clean quote or invoice in AED.";
-
-export const Route = createFileRoute("/_authenticated/")({
-  head: () => ({
-    meta: [
-      { title: TITLE },
-      { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: TITLE },
-      { property: "og:description", content: DESCRIPTION },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
-    ],
-  }),
-  component: Home,
-});
-
 const RECENT = 5;
 
 const EXAMPLE = "Painted two rooms for Sara at Blue Cafe, 500 dirhams each, due in 14 days.";
 
-function Home() {
+export function Home() {
   const navigate = useNavigate();
   const extract = useServerFn(extractJobDetails);
   // Saved records and the draft are only readable after the page has loaded.
@@ -76,7 +58,9 @@ function Home() {
   const [taxRegistered, setTaxRegistered] = useState(false);
   // The message to show when the description could not be read.
   const [failed, setFailed] = useState("");
-  const [saveCheck, setSaveCheck] = useState<{ kind: DocKind; warnings: SmartWarning[] } | null>(null);
+  const [saveCheck, setSaveCheck] = useState<{ kind: DocKind; warnings: SmartWarning[] } | null>(
+    null,
+  );
   const [scrollToPreview, setScrollToPreview] = useState(0);
   // The box stays closed until "Type" is tapped or there are words to check.
   const [typing, setTyping] = useState(false);
@@ -287,7 +271,10 @@ function Home() {
         </form>
 
         {failed && (
-          <p role="alert" className="rounded-lg border border-warning/40 bg-warning-soft p-4 text-sm">
+          <p
+            role="alert"
+            className="rounded-lg border border-warning/40 bg-warning-soft p-4 text-sm"
+          >
             {failed}
           </p>
         )}

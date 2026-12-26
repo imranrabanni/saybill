@@ -40,6 +40,8 @@ export function AppHeader() {
     void navigate({ to: "/auth", replace: true });
   };
 
+  if (pathname === "/" && !userId) return null;
+
   return (
     <>
       <header className="print-hidden border-b bg-card">

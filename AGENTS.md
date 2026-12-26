@@ -40,3 +40,5 @@ use the editor.
 - Saved documents keep a snapshot of business details: later settings changes must not rewrite issued documents.
 - Voice and photo input only add text to the job box, so one extraction path builds every preview; audio and photos stay in memory, never stored or logged, as the owner asked.
 - Sums, titles and layouts read a document's lines through `linesOf`/`totalsOf` in `src/lib/document.ts`: older records have no per-line VAT choice and must keep their figures.
+
+- The public `/` route selects the reference landing or existing Home from the account context; Home remains behind `AccountGate`, and all other business pages stay under `_authenticated`, preserving URLs and account isolation. Landing tokens and motion selectors are scoped to `.landing` so appearance settings never affect its reference palette or other screens.
