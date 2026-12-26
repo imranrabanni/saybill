@@ -42,3 +42,4 @@ use the editor.
 - Sums, titles and layouts read a document's lines through `linesOf`/`totalsOf` in `src/lib/document.ts`: older records have no per-line VAT choice and must keep their figures.
 
 - The public `/` route selects the reference landing or existing Home from the account context; Home remains behind `AccountGate`, and all other business pages stay under `_authenticated`, preserving URLs and account isolation. App screens use one dark theme in `:root` of `src/styles.css` copied from the landing palette (no appearance setting; print resets to white paper), so SayBill looks like one product; landing effects stay scoped to `.landing`.
+- Computer layouts use only the screen-only `desk`/`wide` variants (`useIsDesktop` where the markup differs), so phones, print and PDFs keep the base styles; home screen install is a manifest and icons with no service worker, as the owner wants no offline support.

@@ -117,8 +117,8 @@ const ANSWERS = [
 
 function HelpPage() {
   return (
-    <main className="mx-auto max-w-2xl space-y-6 px-4 py-6">
-      <header className="space-y-1">
+    <main className="mx-auto max-w-2xl space-y-6 px-4 py-6 desk:grid desk:max-w-6xl desk:grid-cols-[20rem_minmax(0,1fr)] desk:items-start desk:gap-6 desk:space-y-0 desk:px-8 desk:py-8">
+      <header className="space-y-1 desk:col-span-2">
         <h1 className="font-display text-2xl font-bold text-foreground">Help</h1>
         <p className="text-sm text-muted-foreground">Quick answers and support for SayBill.</p>
       </header>

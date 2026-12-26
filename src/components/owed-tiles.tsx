@@ -2,16 +2,23 @@ import { Clock, TriangleAlert } from "lucide-react";
 
 import { amountDue, invoiceStatus, type SavedDoc } from "@/lib/document";
 import { formatAmount } from "@/lib/money";
+import { cn } from "@/lib/utils";
 
 /** Unpaid and Overdue totals: issued invoices only, less their credit notes. */
-export function OwedTiles({ invoices, today }: { invoices: SavedDoc[]; today: string }) {
+interface Props {
+  invoices: SavedDoc[];
+  today: string;
+  className?: string;
+}
+
+export function OwedTiles({ invoices, today, className }: Props) {
   const tiles = [
     // Unpaid includes what is part paid or overdue.
     { label: "Unpaid", statuses: ["Unpaid", "Part paid", "Overdue"], overdue: false },
     { label: "Overdue", statuses: ["Overdue"], overdue: true },
   ];
   return (
-    <dl className="grid grid-cols-2 gap-2" data-testid="owed">
+    <dl className={cn("grid grid-cols-2 gap-2", className)} data-testid="owed">
       {tiles.map(({ label, statuses, overdue }) => {
         const owing = invoices.filter((doc) => statuses.includes(invoiceStatus(doc, today)));
         const Icon = overdue ? TriangleAlert : Clock;

@@ -29,7 +29,7 @@ function AuthPage() {
   const { userId } = useAccount();
   if (userId) return <Navigate to="/" replace />;
   return (
-    <main className="mx-auto max-w-md space-y-3 px-4 py-4">
+    <main className="mx-auto max-w-md space-y-3 px-4 py-4 desk:max-w-lg desk:space-y-4 desk:py-12">
       <Link to="/" className={BACK_LINK}>
         <ArrowLeft className="size-4" aria-hidden />
         Back to home

@@ -82,7 +82,7 @@ function ResetPasswordPage() {
   const allowed = !recovery.failed && userId != null && userId === recovery.userId;
 
   return (
-    <main className="mx-auto max-w-md px-4 py-6">
+    <main className="mx-auto max-w-md px-4 py-6 desk:max-w-lg desk:py-12">
       <Link
         to="/"
         className="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-muted-foreground transition-colors hover:text-link"
@@ -90,7 +90,7 @@ function ResetPasswordPage() {
         <ArrowLeft className="size-4" aria-hidden />
         Back to home
       </Link>
-      <div className="mt-2 space-y-5 rounded-xl border bg-card p-4">
+      <div className="mt-2 space-y-5 rounded-xl border bg-card p-4 desk:p-6">
       <h1 className="font-display text-2xl font-bold text-foreground">
         Set a new password
       </h1>

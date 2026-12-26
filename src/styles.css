@@ -10,6 +10,9 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+/* Computer layouts. Screen only, so printing and PDFs are never affected. */
+@custom-variant desk (@media screen and (width >= 64rem));
+@custom-variant wide (@media screen and (width >= 80rem));
 
 /*
  * Design system definition.
@@ -167,6 +170,21 @@
 
   html:has(nav[aria-label="Menu"]) {
     scroll-padding-bottom: 5rem;
+  }
+
+  /* On a computer the menu is down the left side instead. */
+  @media screen and (width >= 64rem) {
+    body:has(nav[aria-label="Menu"]) {
+      padding-bottom: 0;
+    }
+
+    body:has(nav[data-side-menu]) {
+      padding-left: 15rem;
+    }
+
+    html:has(nav[aria-label="Menu"]) {
+      scroll-padding-bottom: 0;
+    }
   }
 }
 

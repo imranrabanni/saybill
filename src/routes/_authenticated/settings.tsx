@@ -112,7 +112,7 @@ function SettingsPage() {
     ));
 
   return (
-    <main className="mx-auto max-w-2xl px-4 py-6">
+    <main className="mx-auto max-w-2xl px-4 py-6 desk:max-w-5xl desk:px-8 desk:py-8">
         <h1 className="font-display text-2xl font-bold text-foreground">Settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Your business details are shown on documents you save from now on. They are saved to your
@@ -120,7 +120,7 @@ function SettingsPage() {
         </p>
         {business && (
           <form
-            className="mt-6 space-y-4"
+            className="mt-6 space-y-4 desk:grid desk:grid-cols-2 desk:items-start desk:gap-6 desk:space-y-0"
             onSubmit={async (event) => {
               event.preventDefault();
               const entries = [...BUSINESS_FIELDS, ...BANK_FIELDS];
@@ -148,7 +148,7 @@ function SettingsPage() {
             }}
           >
             {!business.name.trim() && (
-              <p className="rounded-xl border border-dashed bg-card p-4 text-sm">
+              <p className="rounded-xl border border-dashed bg-card p-4 text-sm desk:col-span-2">
                 Nothing here yet. Add your business name, then your contact and bank details, and tap
                 Save settings.
               </p>
@@ -191,14 +191,16 @@ function SettingsPage() {
               </p>
             </div>
 
-            <div className="space-y-4 rounded-xl border bg-card p-4">
-              <h2 className="font-display text-lg font-bold text-foreground">Bank details</h2>
-              {fields(BANK_FIELDS, business)}
-            </div>
+            <div className="space-y-4">
+              <div className="space-y-4 rounded-xl border bg-card p-4">
+                <h2 className="font-display text-lg font-bold text-foreground">Bank details</h2>
+                {fields(BANK_FIELDS, business)}
+              </div>
 
-            <Button type="submit" className="h-14 w-full text-base">
-              Save settings
-            </Button>
+              <Button type="submit" className="h-14 w-full text-base">
+                Save settings
+              </Button>
+            </div>
           </form>
         )}
     </main>

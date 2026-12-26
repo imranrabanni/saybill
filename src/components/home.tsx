@@ -198,9 +198,10 @@ export function Home() {
           setState((current) => current && { ...current, draft: null });
         }}
       />
-      <main className="mx-auto max-w-2xl space-y-4 px-4 py-4">
+      {/* A computer puts the totals on top and the job card beside the recent invoices. */}
+      <main className="mx-auto max-w-2xl space-y-4 px-4 py-4 desk:grid desk:max-w-6xl desk:grid-cols-2 desk:items-start desk:gap-6 desk:space-y-0 desk:px-8 desk:py-8">
         {needsDetails && (
-          <p className="rounded-xl border border-warning/40 bg-warning-soft p-4 text-sm">
+          <p className="rounded-xl border border-warning/40 bg-warning-soft p-4 text-sm desk:order-1 desk:col-span-2">
             Start here:{" "}
             <Link to="/settings" className="font-semibold text-link underline">
               add your business details in Settings
@@ -210,7 +211,7 @@ export function Home() {
         )}
 
         <form
-          className="space-y-3 rounded-xl border border-brand bg-card p-4"
+          className="space-y-3 rounded-xl border border-brand bg-card p-4 desk:order-3"
           onSubmit={(event) => {
             event.preventDefault();
             if (state?.text.trim() && !capturing) read.mutate(state.text);
@@ -273,7 +274,7 @@ export function Home() {
         {failed && (
           <p
             role="alert"
-            className="rounded-lg border border-warning/40 bg-warning-soft p-4 text-sm"
+            className="rounded-lg border border-warning/40 bg-warning-soft p-4 text-sm desk:order-5 desk:col-span-2"
           >
             {failed}
           </p>
@@ -281,7 +282,10 @@ export function Home() {
 
         {state?.draft && (
           // Hidden while re-reading so edits can't be overwritten by the new result.
-          <div inert={read.isPending} className={read.isPending ? "opacity-70" : ""}>
+          <div
+            inert={read.isPending}
+            className={`desk:order-6 desk:col-span-2 ${read.isPending ? "opacity-70" : ""}`}
+          >
             <DraftEditor
               draft={state.draft}
               taxRegistered={taxRegistered}
@@ -293,7 +297,7 @@ export function Home() {
         )}
 
         {documents?.length === 0 && (
-          <p className="rounded-xl border border-dashed bg-card p-4 text-sm text-muted-foreground">
+          <p className="rounded-xl border border-dashed bg-card p-4 text-sm text-muted-foreground desk:order-4">
             Nothing saved yet. Describe a job above, tap Make preview, then save it as a quote or
             invoice.
           </p>
@@ -301,16 +305,16 @@ export function Home() {
 
         {documents && documents.length > 0 && (
           <>
-            <div className="space-y-2">
-              <OwedTiles invoices={invoices} today={today} />
+            <div className="space-y-2 desk:order-2 desk:col-span-2 desk:grid desk:grid-cols-3 desk:gap-4 desk:space-y-0">
+              <OwedTiles invoices={invoices} today={today} className="desk:col-span-2 desk:gap-4" />
               <Link
                 to="/quotes"
-                className="flex items-center gap-3 rounded-xl border bg-card p-4 hover:bg-muted"
+                className="flex items-center gap-3 rounded-xl border bg-card p-4 hover:bg-muted desk:flex-wrap desk:content-start desk:p-3"
               >
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-info-soft text-link">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-info-soft text-link desk:order-2 desk:size-5 desk:self-start desk:bg-transparent">
                   <FileText className="size-5" aria-hidden />
                 </span>
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 flex-1 desk:order-1">
                   <span className="block text-sm font-semibold text-muted-foreground">
                     Open quotes
                   </span>
@@ -318,15 +322,18 @@ export function Home() {
                     {openQuotes.length} open {openQuotes.length === 1 ? "quote" : "quotes"}
                   </span>
                 </span>
-                <span className="shrink-0 font-display text-lg font-bold">
+                <span className="shrink-0 font-display text-lg font-bold desk:order-3 desk:w-full">
                   AED {formatAmount(openQuotesTotal)}
                 </span>
-                <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                <ChevronRight
+                  className="size-5 shrink-0 text-muted-foreground desk:hidden"
+                  aria-hidden
+                />
               </Link>
             </div>
 
             {invoices.length > 0 && (
-              <section aria-labelledby="recent-heading" className="space-y-2">
+              <section aria-labelledby="recent-heading" className="space-y-2 desk:order-4">
                 <div className="flex items-center justify-between gap-3">
                   <h2 id="recent-heading" className="font-display text-lg font-bold">
                     Recent invoices
