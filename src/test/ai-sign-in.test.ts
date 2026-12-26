@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readQuestion } from "@/lib/ask.functions";
 import { saveCreditNote } from "@/lib/credit.functions";
 import { extractJobDetails } from "@/lib/extract.functions";
+import { savePayment } from "@/lib/payment.functions";
 import { readJobPhoto, transcribeJob } from "@/lib/media.functions";
 import { writeReminderText } from "@/lib/reminder.functions";
 
@@ -33,6 +34,7 @@ describe("AI features", () => {
       readQuestion,
       writeReminderText,
       saveCreditNote,
+      savePayment,
     ]) {
       expect(fn).toEqual(["sign-in required"]);
     }

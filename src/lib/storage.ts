@@ -3,20 +3,26 @@
 // Only call these in the browser.
 import { describeChanges } from "./changes";
 import { buildCreditNote, type CreditChoice, type CreditNote } from "./credit";
-import { isIsoDate } from "./dates";
+import { isIsoDate, todayIso } from "./dates";
 import {
+  amountDue,
   findIssues,
   formatNumber,
   invoiceFromQuote,
   isTrn,
+  linesOf,
   normalizeTrn,
   taxIdIssues,
+  totalsOf,
   type Amendment,
   type Business,
   type DocKind,
   type Draft,
+  type Payment,
+  type PaymentMethod,
   type SavedDoc,
 } from "./document";
+import { formatAmount, parseAmount } from "./money";
 
 const DRAFT_KEY = "saybill.draft";
 
@@ -194,6 +200,8 @@ export interface Data {
   counters: Record<DocKind, number>;
   documents: StoredDoc[];
   creditNotes: StoredCreditNote[];
+  /** Oldest first. */
+  payments: Payment[];
   /** Each logo is stored once, however many documents use it. */
   logos: Record<string, string>;
 }
@@ -218,10 +226,21 @@ export function listDocuments(): SavedDoc[] {
   for (const note of data.creditNotes) {
     credited.set(note.invoiceId, (credited.get(note.invoiceId) ?? 0) + note.difference + note.vat);
   }
+  const payments = new Map<string, Payment[]>();
+  for (const payment of data.payments) {
+    payments.set(payment.invoiceId, [...(payments.get(payment.invoiceId) ?? []), payment]);
+  }
   return data.documents
     .map((doc): SavedDoc => {
       const amount = credited.get(doc.id);
-      return { ...expand(doc, data.logos), ...(amount ? { credited: amount } : {}) };
+      const paid = payments.get(doc.id)?.sort((a, b) => a.date.localeCompare(b.date));
+      return {
+        ...expand(doc, data.logos),
+        ...(amount ? { credited: amount } : {}),
+        ...(paid
+          ? { payments: paid, received: paid.reduce((sum, payment) => sum + payment.amount, 0) }
+          : {}),
+      };
     })
     .reverse();
 }
@@ -249,8 +268,11 @@ export function saveDocument(
   const sequence = data.counters[kind] + 1;
   const { logo, ...details } = business;
   const logoId = logo ? hash(logo) : "";
+  // Saved with a VAT choice on every line, in place of the old switch.
+  const { vatEnabled: _switch, ...fields } = draft;
   const doc: StoredDoc = {
-    ...draft,
+    ...fields,
+    items: linesOf(draft),
     ...links,
     ...(original ? { originalNumber: original.number } : {}),
     ...(kind === "invoice" ? { status: "draft" as const } : {}),
@@ -285,9 +307,103 @@ function issuedInvoice(id: string): SavedDoc {
   return invoice;
 }
 
-export function setPaid(id: string, paid: boolean) {
-  issuedInvoice(id);
-  replaceDocument(id, (doc) => ({ ...doc, paid }));
+export interface PaymentInput {
+  date: string;
+  /** As typed. */
+  amount: string;
+  method: PaymentMethod;
+  note: string;
+}
+
+export const MAX_PAYMENT_NOTE = 500;
+
+/** The most a payment can be: the balance due, not counting the payment being corrected. */
+export function payable(invoice: SavedDoc, editing?: Payment): number {
+  const others = (invoice.received ?? 0) - (editing?.amount ?? 0);
+  return Math.max(0, totalsOf(invoice).total - (invoice.credited ?? 0) - others);
+}
+
+function checkedPayment(invoice: SavedDoc, input: PaymentInput, editing?: Payment) {
+  if (invoice.paid) throw new Error("This invoice is already marked as paid.");
+  const amount = parseAmount(input.amount);
+  if (!amount) throw new Error("Enter the amount received, up to 2 decimals.");
+  if (!isIsoDate(input.date)) throw new Error("Choose the payment date.");
+  const most = payable(invoice, editing);
+  // A correction may always lower an amount, even if a credit note has since shrunk the balance.
+  if (amount > Math.max(most, editing?.amount ?? 0)) {
+    throw new Error(`A payment can't be more than the balance due, AED ${formatAmount(most)}.`);
+  }
+  return {
+    date: input.date,
+    amount,
+    method: input.method,
+    note: input.note.trim().slice(0, MAX_PAYMENT_NOTE),
+  };
+}
+
+function writePayments(change: (payments: Payment[]) => Payment[]) {
+  const data = loadData();
+  write("data", { ...data, payments: change(data.payments) } satisfies Data);
+}
+
+export function recordPayment(invoiceId: string, input: PaymentInput, marked = false): Payment {
+  const payment: Payment = {
+    ...checkedPayment(issuedInvoice(invoiceId), input),
+    id: crypto.randomUUID(),
+    invoiceId,
+    marked,
+  };
+  writePayments((payments) => [...payments, payment]);
+  return payment;
+}
+
+function findPayment(id: string): Payment {
+  const payment = loadData().payments.find((other) => other.id === id);
+  if (!payment) throw new Error("Payment not found");
+  return payment;
+}
+
+export function updatePayment(id: string, input: PaymentInput) {
+  const old = findPayment(id);
+  const next = { ...old, ...checkedPayment(issuedInvoice(old.invoiceId), input, old) };
+  writePayments((payments) => payments.map((other) => (other.id === id ? next : other)));
+}
+
+export function deletePayment(id: string) {
+  findPayment(id);
+  writePayments((payments) => payments.filter((other) => other.id !== id));
+}
+
+/** Whether "Mark as unpaid" has something to undo. */
+export const canUnmark = (invoice: SavedDoc) =>
+  Boolean(invoice.paid) || (invoice.payments?.some((payment) => payment.marked) ?? false);
+
+/**
+ * Paid records a payment for the remaining balance. Unpaid removes what "Mark as paid" did;
+ * payments entered by hand stay.
+ */
+export function setPaid(id: string, paid: boolean, today = todayIso()) {
+  const invoice = issuedInvoice(id);
+  if (!paid) {
+    if (invoice.paid) replaceDocument(id, (doc) => ({ ...doc, paid: false }));
+    if (invoice.payments?.some((payment) => payment.marked)) {
+      writePayments((payments) =>
+        payments.filter((payment) => payment.invoiceId !== id || !payment.marked),
+      );
+    }
+    return;
+  }
+  const due = amountDue(invoice);
+  if (due > 0) {
+    recordPayment(
+      id,
+      { date: today, amount: (due / 100).toFixed(2), method: "other", note: "" },
+      true,
+    );
+  } else {
+    // Nothing to receive, such as an advance that covered it all.
+    replaceDocument(id, (doc) => ({ ...doc, paid: true }));
+  }
 }
 
 /** A draft becomes Issued, for good. */
@@ -308,14 +424,16 @@ export function amendInvoice(
   if (!reason.trim()) throw new Error("Say why you are changing it.");
   const issue = findIssues(draft)[0];
   if (issue) throw new Error(issue.message);
-  if (invoice.business.trn.trim() && !draft.vatEnabled) {
-    throw new Error("Tax invoices include 5% VAT. Switch VAT on.");
-  }
-  const next = { ...draft, ...(isIsoDate(supplyDate) ? { supplyDate } : {}) };
+  const { vatEnabled: _switch, ...fields } = draft;
+  const next = {
+    ...fields,
+    items: linesOf(draft),
+    ...(isIsoDate(supplyDate) ? { supplyDate } : {}),
+  };
   const changes = describeChanges(invoice, next);
   if (changes.length === 0) throw new Error("Nothing has changed yet.");
   const amendment: Amendment = { date: today, reason: reason.trim(), changes };
-  replaceDocument(id, ({ supplyDate: _old, ...doc }) => ({
+  replaceDocument(id, ({ supplyDate: _old, vatEnabled: _oldSwitch, ...doc }) => ({
     ...doc,
     ...next,
     notes: [],
@@ -348,7 +466,7 @@ export function deleteQuote(id: string) {
   write("data", { ...data, documents: data.documents.filter((doc) => doc.id !== id) } satisfies Data);
 }
 
-/** Turns a quote into a draft Tax Invoice. A quote already approved returns its existing invoice. */
+/** Turns a quote into a draft invoice. A quote already approved returns its existing invoice. */
 export function approveQuote(
   quoteId: string,
   business: Business,
@@ -375,6 +493,12 @@ export function approveQuote(
       ...(isIsoDate(supplyDate) ? { supplyDate } : {}),
     },
   );
+}
+
+/** Every credit note, oldest first. */
+export function listAllCreditNotes(): CreditNote[] {
+  const data = loadData();
+  return data.creditNotes.map((note) => expand(note, data.logos));
 }
 
 /** Oldest first. */

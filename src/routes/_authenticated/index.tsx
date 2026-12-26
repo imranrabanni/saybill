@@ -23,12 +23,13 @@ import {
   emptyDraft,
   findIssues,
   invoiceStatus,
+  totalsOf,
   type DocKind,
   type SavedDoc,
 } from "@/lib/document";
 import { extractJobDetails } from "@/lib/extract.functions";
 import { addToDescription, MAX_DESCRIPTION_LENGTH, UNREADABLE } from "@/lib/media-input";
-import { computeTotals, formatAmount } from "@/lib/money";
+import { formatAmount } from "@/lib/money";
 import { jobTextDirection } from "@/lib/voice-script";
 import { smartCheck, type SmartWarning } from "@/lib/smart-check";
 import {
@@ -143,7 +144,7 @@ function Home() {
     if (!state?.draft || saving.current) return;
     if (findIssues(state.draft).length > 0) return;
     const business = loadBusiness();
-    const problem = businessProblem(business, kind, state.draft.vatEnabled);
+    const problem = businessProblem(business);
     if (problem) {
       toast.error(problem);
       return;
@@ -185,10 +186,7 @@ function Home() {
         !doc.cancelled &&
         !documents.some((other) => other.quoteId === doc.id),
     ) ?? [];
-  const openQuotesTotal = openQuotes.reduce(
-    (sum, doc) => sum + computeTotals(doc.items, doc.vatEnabled, doc.advance).total,
-    0,
-  );
+  const openQuotesTotal = openQuotes.reduce((sum, doc) => sum + totalsOf(doc).total, 0);
   const today = todayIso();
 
   return (
@@ -360,7 +358,7 @@ function Home() {
                           client={doc.clientName}
                           number={doc.number}
                           detail={formatDate(doc.issueDate)}
-                          total={computeTotals(doc.items, doc.vatEnabled, doc.advance).total}
+                          total={totalsOf(doc).total}
                           status={invoiceStatus(doc, today)}
                         />
                       </Link>

@@ -29,12 +29,12 @@ describe("voice and photo input", () => {
           quantity: "2",
           unit_price: "[?]",
           price_includes_vat: false,
+          vat_treatment: null,
         },
       ],
       due_in_days: null,
       due_date: null,
       advance: null,
-      vat_requested: null,
       foreign_currency: null,
     };
     const questions = findIssues(draftFromExtraction(found, "2026-12-25")).map((i) => i.message);

@@ -5,10 +5,13 @@ import { z } from "zod";
 import { addDays, formatDate } from "./dates";
 import {
   amountDue,
+  amountReceived,
   counts,
   invoiceStatus,
   invoiceValue,
   isFullyCredited,
+  matchesFilter,
+  totalsOf,
   type SavedDoc,
 } from "./document";
 import { formatAmount, parseAmount } from "./money";
@@ -128,9 +131,10 @@ export function answerQuestion(query: AskQuery, docs: SavedDoc[], today: string)
     if (status === "open") return !approved.has(doc.id);
     if (status === "approved") return approved.has(doc.id);
     const current = invoiceStatus(doc, today);
-    if (status === "paid") return current === "Paid";
+    // Money received counts as paid, even when a balance is left.
+    if (status === "paid") return current === "Paid" || (doc.received ?? 0) > 0;
     if (status === "overdue") return current === "Overdue";
-    return current === "Unpaid" || current === "Overdue";
+    return matchesFilter(current, "unpaid");
   };
 
   let advances = 0;
@@ -141,8 +145,14 @@ export function answerQuestion(query: AskQuery, docs: SavedDoc[], today: string)
     .filter((doc) => counts(doc) && !isFullyCredited(doc))
     .filter((doc) => doc.issueDate.startsWith(prefix) && matchesStatus(doc))
     .map((doc) => {
-      // Owed is what is left to pay; billed and quoted include anything paid in advance.
-      const amount = owing ? amountDue(doc) : invoiceValue(doc) - (doc.credited ?? 0);
+      // Owed is what is left to pay; billed and quoted include anything paid in advance, and so
+      // does paid, along with the payments received.
+      const partPaid = status === "paid" && invoiceStatus(doc, today) !== "Paid";
+      const amount = owing
+        ? amountDue(doc)
+        : partPaid
+          ? totalsOf(doc).advance + amountReceived(doc)
+          : invoiceValue(doc) - (doc.credited ?? 0);
       return {
         key: clientKey(doc.clientName),
         advance: owing ? 0 : Math.min(parseAmount(doc.advance) ?? 0, amount),
@@ -185,7 +195,7 @@ export function answerQuestion(query: AskQuery, docs: SavedDoc[], today: string)
       return reply(`${nobody ? `${nobody} you nothing` : "Nobody owes you anything"}${where}.${drafts}`);
     }
     if (status === "paid") {
-      return reply(`No invoices${forClient} are marked as paid${where}.${drafts}`);
+      return reply(`No payments are recorded on invoices${forClient}${where}.${drafts}`);
     }
     const quoted =
       !quotes &&
@@ -237,7 +247,7 @@ export function answerQuestion(query: AskQuery, docs: SavedDoc[], today: string)
     }
     const inAdvance = advances > 0 ? ` That includes ${aed(advances)} paid in advance.` : "";
     if (status === "paid") {
-      const marked = `${plural(sources.length, "invoice")}${when} marked as paid`;
+      const marked = `${plural(sources.length, "invoice")}${when} with payments`;
       return reply(
         one
           ? `${one} has paid ${amount} across ${marked}.`

@@ -1,7 +1,13 @@
 import { addDays, daysBetween, isIsoDate } from "./dates";
 import type { Extraction } from "./extraction";
 import { UNREADABLE } from "./media-input";
-import { computeTotals, normalizeNumber, parseAmount, parseQuantity } from "./money";
+import {
+  computeTotals,
+  normalizeNumber,
+  parseAmount,
+  parseQuantity,
+  type VatChoice,
+} from "./money";
 import { ENGLISH_HINT, isEnglishText, toLatin } from "./text";
 
 export type DocKind = "quote" | "invoice";
@@ -29,6 +35,8 @@ export interface DraftItem {
   unitPrice: string;
   /** The unit price already contains VAT. Missing on older documents: exclusive. */
   vatInclusive?: boolean;
+  /** The line's VAT treatment. Missing on documents saved before the choice existed. */
+  vat?: VatChoice;
 }
 
 export interface Draft {
@@ -43,7 +51,8 @@ export interface Draft {
   issueDate: string;
   dueDate: string;
   items: DraftItem[];
-  vatEnabled: boolean;
+  /** DEPRECATED: the old document-wide VAT switch, only on documents saved with it. */
+  vatEnabled?: boolean;
   advance: string;
   /** Things the user should double check, shown above the preview. */
   notes: string[];
@@ -58,7 +67,7 @@ export interface SavedDoc extends Draft {
   /** Set on a Tax Invoice made by approving a quote. */
   quoteId?: string;
   supplyDate?: string;
-  /** Set on an invoice the owner marked as paid. */
+  /** Set on an invoice marked as paid without a payment record (as before payments existed). */
   paid?: boolean;
   /** Invoices only: a draft can be amended, an issued invoice never. */
   status?: "draft" | "issued";
@@ -70,6 +79,33 @@ export interface SavedDoc extends Draft {
   originalNumber?: string;
   /** Fils taken off by credit notes, VAT included. Worked out when read, never stored. */
   credited?: number;
+  /** Fils of recorded payments. Worked out when read, never stored. */
+  received?: number;
+  /** The payment records, oldest first. Only on the owner's own screens. */
+  payments?: Payment[];
+}
+
+export const PAYMENT_METHODS = ["bank_transfer", "cash", "cheque", "card", "other"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  bank_transfer: "Bank transfer",
+  cash: "Cash",
+  cheque: "Cheque",
+  card: "Card",
+  other: "Other",
+};
+
+export interface Payment {
+  id: string;
+  invoiceId: string;
+  date: string;
+  /** Fils. */
+  amount: number;
+  method: PaymentMethod;
+  note: string;
+  /** Recorded by "Mark as paid", so "Mark as unpaid" removes it. */
+  marked: boolean;
 }
 
 export interface Amendment {
@@ -78,21 +114,39 @@ export interface Amendment {
   changes: string[];
 }
 
-export type InvoiceStatus = "Draft" | "Unpaid" | "Paid" | "Overdue" | "Credited";
+export type InvoiceStatus = "Draft" | "Unpaid" | "Part paid" | "Paid" | "Overdue" | "Credited";
 
-type Priced = Pick<SavedDoc, "items" | "vatEnabled" | "advance" | "credited">;
+/** A line's VAT choice; documents saved before it existed take it from their VAT switch. */
+export const lineVatChoice = (item: DraftItem, vatEnabled?: boolean): VatChoice =>
+  item.vat ?? (vatEnabled === false ? "exempt" : "standard");
+
+type Lines = Pick<Draft, "items" | "vatEnabled">;
+
+/** The lines with their VAT choice filled in: what every sum and layout works from. */
+export const linesOf = (doc: Lines): (DraftItem & { vat: VatChoice })[] =>
+  doc.items.map((item) => ({ ...item, vat: lineVatChoice(item, doc.vatEnabled) }));
+
+export const totalsOf = (doc: Lines & Pick<Draft, "advance">) =>
+  computeTotals(linesOf(doc), doc.advance);
+
+type Priced = Pick<SavedDoc, "items" | "vatEnabled" | "advance" | "credited" | "received" | "paid">;
 
 /** What the work is worth, VAT included, before any advance or credit note. */
 export function invoiceValue(doc: Priced): number {
-  const { subtotal, vat } = computeTotals(doc.items, doc.vatEnabled, doc.advance);
+  const { subtotal, vat } = totalsOf(doc);
   return subtotal + vat;
 }
 
-/** What is left to pay: the total less credit notes, never below zero. */
-export function amountDue(doc: Priced): number {
-  const { total } = computeTotals(doc.items, doc.vatEnabled, doc.advance);
-  return Math.max(0, total - (doc.credited ?? 0));
-}
+/** The total less credit notes and payments received, never below zero. */
+const balance = (doc: Priced) =>
+  Math.max(0, totalsOf(doc).total - (doc.credited ?? 0) - (doc.received ?? 0));
+
+/** What is left to pay. Nothing once marked as paid. */
+export const amountDue = (doc: Priced) => (doc.paid ? 0 : balance(doc));
+
+/** Payments received. An invoice marked paid without a record counts as paid in full. */
+export const amountReceived = (doc: Priced) =>
+  (doc.received ?? 0) + (doc.paid ? balance(doc) : 0);
 
 export const isFullyCredited = (doc: Priced) =>
   (doc.credited ?? 0) > 0 && (doc.credited ?? 0) >= invoiceValue(doc);
@@ -103,25 +157,38 @@ export const counts = (doc: Pick<SavedDoc, "kind" | "status" | "cancelled">) =>
 
 export type InvoiceFilter = "unpaid" | "overdue" | "paid";
 
-/** The Invoices list's chips. Unpaid includes overdue; drafts and credited show under All only. */
+/**
+ * The Invoices list's chips. Unpaid includes part paid and overdue; drafts and credited show
+ * under All only.
+ */
 export function matchesFilter(status: InvoiceStatus, filter: InvoiceFilter | undefined): boolean {
-  if (filter === "unpaid") return status === "Unpaid" || status === "Overdue";
+  if (filter === "unpaid") {
+    return status === "Unpaid" || status === "Part paid" || status === "Overdue";
+  }
   if (filter === "overdue") return status === "Overdue";
   if (filter === "paid") return status === "Paid";
   return true;
 }
 
-/** Overdue means unpaid and past the due date; on the due date itself it is still just unpaid. */
+/**
+ * Overdue means a balance is left past the due date; on the due date itself it is still just
+ * unpaid or part paid.
+ */
 export function invoiceStatus(
-  doc: Priced & Pick<SavedDoc, "paid" | "dueDate" | "status">,
+  doc: Priced & Pick<SavedDoc, "dueDate" | "status">,
   today: string,
 ): InvoiceStatus {
   if (doc.status !== "issued") return "Draft";
-  if ((doc.credited ?? 0) > 0 && (isFullyCredited(doc) || (!doc.paid && amountDue(doc) === 0))) {
+  const received = doc.received ?? 0;
+  if (
+    (doc.credited ?? 0) > 0 &&
+    (isFullyCredited(doc) || (!doc.paid && received === 0 && balance(doc) === 0))
+  ) {
     return "Credited";
   }
-  if (doc.paid) return "Paid";
-  return isIsoDate(doc.dueDate) && doc.dueDate < today ? "Overdue" : "Unpaid";
+  if (doc.paid || (received > 0 && balance(doc) === 0)) return "Paid";
+  if (isIsoDate(doc.dueDate) && doc.dueDate < today) return "Overdue";
+  return received > 0 ? "Part paid" : "Unpaid";
 }
 
 export function emptyItem(): DraftItem {
@@ -132,6 +199,7 @@ export function emptyItem(): DraftItem {
     quantity: "1",
     unitPrice: "",
     vatInclusive: false,
+    vat: "standard",
   };
 }
 
@@ -146,7 +214,6 @@ export function emptyDraft(today: string): Draft {
     issueDate: today,
     dueDate: "",
     items: [emptyItem()],
-    vatEnabled: true,
     advance: "",
     notes: [],
   };
@@ -172,14 +239,18 @@ export function draftFromExtraction(found: Extraction, today: string): Draft {
     );
   }
 
-  const items = found.items.map((item) => ({
-    ...emptyItem(),
-    code: text(item.code),
-    description: text(item.description),
-    quantity: number(item.quantity),
-    unitPrice: number(item.unit_price),
-    vatInclusive: item.price_includes_vat,
-  }));
+  const items = found.items.map((item): DraftItem => {
+    const vat = item.vat_treatment ?? "standard";
+    return {
+      ...emptyItem(),
+      code: text(item.code),
+      description: text(item.description),
+      quantity: number(item.quantity),
+      unitPrice: number(item.unit_price),
+      vat,
+      vatInclusive: vat === "standard" && item.price_includes_vat,
+    };
+  });
 
   return {
     ...emptyDraft(today),
@@ -191,7 +262,6 @@ export function draftFromExtraction(found: Extraction, today: string): Draft {
     scope: text(found.scope),
     dueDate,
     items: items.length > 0 ? items : [emptyItem()],
-    vatEnabled: found.vat_requested ?? true,
     advance: number(found.advance),
     notes,
   };
@@ -233,7 +303,7 @@ export function findIssues(draft: Draft): Issue[] {
 
   if (draft.advance.trim()) {
     if (parseAmount(draft.advance) === null) add("advance", "Check the advance amount.");
-    else if (computeTotals(draft.items, draft.vatEnabled, draft.advance).total < 0) {
+    else if (totalsOf(draft).total < 0) {
       add("advance", "The advance is more than the total.");
     }
   }
@@ -257,12 +327,23 @@ export function findIssues(draft: Draft): Issue[] {
   return issues;
 }
 
-export function documentTitle(
-  kind: DocKind,
-  business: Pick<Business, "trn">,
-): "QUOTE" | "INVOICE" | "TAX INVOICE" {
-  if (kind === "quote") return "QUOTE";
-  return business.trn.trim() ? "TAX INVOICE" : "INVOICE";
+export interface Titled {
+  kind: DocKind;
+  /** Shared copies are read back with optional fields that may be undefined. */
+  items: readonly { vat?: VatChoice | undefined }[];
+  business: Pick<Business, "trn">;
+}
+
+/**
+ * With a TRN, any 5% or zero-rated line makes it a Tax Invoice. Documents saved before lines had
+ * a VAT choice keep the title they had.
+ */
+export function documentTitle(doc: Titled): "QUOTE" | "INVOICE" | "TAX INVOICE" {
+  if (doc.kind === "quote") return "QUOTE";
+  if (!doc.business.trn.trim()) return "INVOICE";
+  const earlier = doc.items.every((item) => item.vat === undefined);
+  const taxed = doc.items.some((item) => item.vat === "standard" || item.vat === "zero");
+  return earlier || taxed ? "TAX INVOICE" : "INVOICE";
 }
 
 /** A UAE TRN is 15 digits; spaces and dashes are ignored. */
@@ -285,19 +366,11 @@ export function taxIdIssues(trn: string, tin: string): Issue[] {
   return issues;
 }
 
-/** Why this document can't be saved with these business details, or null. */
-export function businessProblem(
-  business: Business,
-  kind: DocKind,
-  vatEnabled: boolean,
-): string | null {
+/** Why a document can't be saved with these business details, or null. */
+export function businessProblem(business: Business): string | null {
   if (!isBusinessReady(business)) return "Add your business name, in English, in Settings first.";
   const issue = taxIdIssues(business.trn, business.tin ?? "")[0];
-  if (issue) return `Settings: ${issue.message}`;
-  if (kind === "invoice" && business.trn.trim() && !vatEnabled) {
-    return "Tax invoices include 5% VAT. Switch VAT on, or save as a Quote.";
-  }
-  return null;
+  return issue ? `Settings: ${issue.message}` : null;
 }
 
 /** The date of supply is printed only when it differs from the issue date. */
@@ -312,7 +385,7 @@ export function isBusinessReady(business: Business): boolean {
 }
 
 /**
- * A quote as a tax invoice issued today: same client, items and advance, always with VAT.
+ * A quote as an invoice issued today: same client, items, VAT choices and advance.
  * The quote's number of days to pay now counts from today.
  */
 export function invoiceFromQuote(quote: Draft, today: string): Draft {
@@ -328,11 +401,10 @@ export function invoiceFromQuote(quote: Draft, today: string): Draft {
     scope: quote.scope,
     issueDate: today,
     dueDate: days >= 0 ? addDays(today, days) : "",
-    // A quote without VAT had no inclusive/exclusive choice, so VAT goes on top.
-    items: quote.items.map((item) =>
-      quote.vatEnabled ? { ...item } : { ...item, vatInclusive: false },
+    // Only a 5% line has an inclusive/exclusive choice.
+    items: linesOf(quote).map((item) =>
+      item.vat === "standard" ? item : { ...item, vatInclusive: false },
     ),
-    vatEnabled: true,
     advance: quote.advance,
     notes: [],
   };

@@ -29,6 +29,13 @@
       "when": 1798232382801,
       "tag": "0003_lock_credit_notes_and_quote_links",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798287471359,
+      "tag": "0004_add_payments",
+      "breakpoints": true
     }
   ]
 }

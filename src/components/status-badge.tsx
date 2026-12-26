@@ -3,6 +3,7 @@ import type { InvoiceStatus } from "@/lib/document";
 const BADGES: Record<InvoiceStatus | "Cancelled" | "Open" | "Approved", string> = {
   Draft: "border border-dashed border-warning text-warning",
   Unpaid: "bg-warning-soft text-warning",
+  "Part paid": "border border-success text-success",
   Paid: "bg-success-soft text-success",
   Overdue: "bg-danger-soft text-destructive",
   Credited: "bg-info-soft text-info",

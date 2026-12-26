@@ -6,8 +6,8 @@ import { formatAmount } from "@/lib/money";
 /** Unpaid and Overdue totals: issued invoices only, less their credit notes. */
 export function OwedTiles({ invoices, today }: { invoices: SavedDoc[]; today: string }) {
   const tiles = [
-    // Unpaid includes what is overdue.
-    { label: "Unpaid", statuses: ["Unpaid", "Overdue"], overdue: false },
+    // Unpaid includes what is part paid or overdue.
+    { label: "Unpaid", statuses: ["Unpaid", "Part paid", "Overdue"], overdue: false },
     { label: "Overdue", statuses: ["Overdue"], overdue: true },
   ];
   return (

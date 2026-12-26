@@ -40,7 +40,7 @@ const ANSWERS = [
   {
     question: "How do credit notes work?",
     answer:
-      "Open an issued invoice and tap Credit note. Choose Full or Partial, add a reason, and for a partial note choose lines by quantity or amount. Credit notes reduce what is owed, can never take the invoice below zero, and cannot be changed or deleted once created.",
+      "Open an issued invoice and tap Credit note. Choose Full or Partial, add a reason, and for a partial note choose lines by quantity or amount. Credit notes reduce what is owed, take VAT back only on lines that charged it, can never take the invoice below zero, and cannot be changed or deleted once created.",
   },
   {
     question: "Can I change an issued invoice?",
@@ -53,12 +53,41 @@ const ANSWERS = [
   {
     question: "How does a quote become an invoice?",
     answer:
-      "Approve it and it becomes a draft Tax Invoice. Your business needs a valid 15-digit TRN.",
+      "Approve it and it becomes a draft invoice, keeping each line's VAT choice. It is a Tax Invoice if any line is VAT 5% or Zero-rated 0%. Approving needs a valid 15-digit business TRN.",
   },
   {
     question: "Can prices include VAT?",
     answer:
-      "Yes. With VAT switched on, choose VAT inclusive or VAT exclusive on each line.",
+      "Yes. On a VAT 5% line, choose VAT inclusive or VAT exclusive for the price you typed.",
+  },
+  {
+    question: "Which VAT choices does a line have?",
+    answer:
+      "VAT 5% (the usual choice), Zero-rated 0%, No VAT (exempt) or Out of scope. VAT is added only to 5% lines. You can apply one choice to all lines, or say it when you describe the job.",
+  },
+  {
+    question: "When is an invoice titled Tax Invoice?",
+    answer:
+      "When your business has a TRN and at least one line is VAT 5% or Zero-rated 0%. If every line is exempt or out of scope, or you have no TRN, it is titled Invoice.",
+  },
+  {
+    question: "How do I record a payment?",
+    answer:
+      'Open an issued invoice and tap Record payment. Enter the date, amount and method, with a note if you like. You can correct or delete it later. A payment cannot be more than the balance due. "Mark as paid" records the whole remaining balance.',
+  },
+  {
+    question: "What does Part paid mean?",
+    answer:
+      "Something has been paid and a balance is left. Totals and reminders use that balance, and the invoice shows Overdue once its due date has passed.",
+  },
+  {
+    question: "How do I make a statement for a client?",
+    answer:
+      "Open Invoices and tap Statement of account. Choose the client and, if you like, dates. It lists issued invoices, credit notes and payments with a running balance, and you can download it as a PDF.",
+  },
+  {
+    question: "Where do my bank details appear?",
+    answer: "On invoices only, not on quotes.",
   },
   {
     question: "Which languages can I use?",
@@ -73,7 +102,7 @@ const ANSWERS = [
   {
     question: "Who can see my records?",
     answer:
-      "Only your account can see your saved records. Anyone with a link you share can view that document until you switch the link off.",
+      "Only your account can see your saved records. Anyone with a link you share can view that document until you switch the link off. A shared invoice also shows the payments received and balance due.",
   },
   {
     question: "Is SayBill an approved e-invoicing system?",

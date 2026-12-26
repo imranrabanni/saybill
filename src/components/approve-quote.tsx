@@ -13,11 +13,12 @@ import {
   normalizeTrn,
   taxIdIssues,
   tinFromTrn,
+  totalsOf,
   type Business,
-  type Draft,
   type SavedDoc,
 } from "@/lib/document";
-import { computeTotals, formatAmount, VAT_PERCENT } from "@/lib/money";
+import { formatAmount } from "@/lib/money";
+import { documentName } from "@/lib/share";
 import {
   approveQuote,
   committed,
@@ -67,8 +68,8 @@ export function ApproveQuote({ quote, onApproved }: Props) {
 
   const today = todayIso();
   const invoice = invoiceFromQuote(quote, today);
-  const total = ({ items, vatEnabled, advance }: Draft) =>
-    formatAmount(computeTotals(items, vatEnabled, advance).total);
+  // "Tax Invoice" or "Invoice", from the lines' VAT choices and the TRN being confirmed.
+  const name = documentName({ ...invoice, kind: "invoice", number: "", business: { name: "", trn } });
 
   const create = async () => {
     if (busy) return;
@@ -113,16 +114,11 @@ export function ApproveQuote({ quote, onApproved }: Props) {
         Approve {quote.number}
       </h2>
       <p className="text-sm">
-        This creates a draft Tax Invoice dated {formatDate(today)}
+        This creates a draft {name} dated {formatDate(today)}
         {invoice.dueDate ? `, due ${formatDate(invoice.dueDate)}` : ""}, for{" "}
-        <strong>AED {total(invoice)}</strong>.
+        <strong>AED {formatAmount(totalsOf(invoice).total)}</strong>. Each line keeps its VAT
+        choice.
       </p>
-      {!quote.vatEnabled && (
-        <p className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm font-medium">
-          This quote has no VAT. A Tax Invoice adds {VAT_PERCENT}% VAT, so the total changes from
-          AED {total(quote)} to AED {total(invoice)}.
-        </p>
-      )}
       {needsTrn && (
         <Field
           id="businessTrn"
@@ -164,7 +160,7 @@ export function ApproveQuote({ quote, onApproved }: Props) {
         </p>
       )}
       <Button type="submit" className="h-14 w-full text-base" disabled={busy}>
-        Create Tax Invoice
+        Create {name}
       </Button>
       <Button
         type="button"

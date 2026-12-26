@@ -1,19 +1,28 @@
 import { streamResponse } from "@lovable.dev/ai-gateway";
 
 import { extractionSchema, type Extraction } from "./extraction";
+import { VAT_CHOICES } from "./money";
 
 const nullableString = { type: ["string", "null"] };
 
 const itemSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["code", "description", "quantity", "unit_price", "price_includes_vat"],
+  required: [
+    "code",
+    "description",
+    "quantity",
+    "unit_price",
+    "price_includes_vat",
+    "vat_treatment",
+  ],
   properties: {
     code: nullableString,
     description: { type: "string" },
     quantity: nullableString,
     unit_price: nullableString,
     price_includes_vat: { type: "boolean" },
+    vat_treatment: { type: ["string", "null"], enum: [...VAT_CHOICES, null] },
   },
 };
 
@@ -28,7 +37,6 @@ const properties = {
   due_in_days: { type: ["integer", "null"] },
   due_date: nullableString,
   advance: nullableString,
-  vat_requested: { type: ["boolean", "null"] },
   foreign_currency: nullableString,
 };
 
@@ -50,7 +58,7 @@ Rules:
 - code: only an item or service code the user states.
 - due_in_days: for a relative term such as "due in 14 days" or "two weeks". due_date: YYYY-MM-DD only for a calendar date or weekday, resolved from today's date. Never both.
 - advance: an amount already paid or received in advance, digits only.
-- vat_requested: false if they say no VAT, true if they ask for VAT, otherwise null.
+- vat_treatment (per item): "zero" if they say it is zero-rated or has 0% VAT; "outOfScope" if they say it is outside the scope of VAT; "exempt" if they say it has no VAT or is VAT exempt; "standard" if they ask for VAT or 5% on it; otherwise null. Said about the whole job, it applies to every item; said about one item, only to that item. "Plus VAT", "excluding VAT" or "before VAT" describe the price and are "standard", never "exempt".
 - price_includes_vat (per item): true only if the description says this item's price already includes VAT (said about all prices, it applies to every item). Otherwise false. Still copy unit_price exactly as stated.`;
 
 export async function extractJob(text: string, today: string): Promise<Extraction> {

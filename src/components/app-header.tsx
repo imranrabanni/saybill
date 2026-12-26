@@ -28,7 +28,9 @@ export function AppHeader() {
     ? pathname.includes("quote")
       ? "/quotes"
       : "/invoices"
-    : pathname;
+    : pathname === "/statement"
+      ? "/invoices"
+      : pathname;
 
   const logOut = async () => {
     await queryClient.cancelQueries();

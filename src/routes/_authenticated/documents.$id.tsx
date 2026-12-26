@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CreditNoteForm } from "@/components/credit-note-form";
 import { InvoiceActions } from "@/components/invoice-actions";
 import { AdditionalInvoice, AmendInvoice } from "@/components/invoice-forms";
+import { Payments } from "@/components/payments";
 import { PdfDocument } from "@/components/pdf-document";
 import { QuoteActions } from "@/components/quote-actions";
 import { ISSUE_WARNING, SendByEmail } from "@/components/send-by-email";
@@ -17,13 +18,13 @@ import { Button } from "@/components/ui/button";
 import { creditNoteName, type CreditNote } from "@/lib/credit";
 import { formatDate, todayIso } from "@/lib/dates";
 import {
-  amountDue,
   documentTitle,
   invoiceStatus,
   isFullyCredited,
+  totalsOf,
   type SavedDoc,
 } from "@/lib/document";
-import { computeTotals, formatAmount } from "@/lib/money";
+import { formatAmount } from "@/lib/money";
 import { documentName } from "@/lib/share";
 import {
   committed,
@@ -127,7 +128,7 @@ function CreditNoteView({ id }: { id: string }) {
       {note && (
         <>
           <Heading
-            title={creditNoteName(note.business)}
+            title={creditNoteName(note)}
             number={note.number}
             sub={note.clientName}
           />
@@ -229,10 +230,10 @@ function DocumentView({ id }: { id: string }) {
     <main className={PAGE}>
       <Back id={id} />
       <Heading
-        title={HEADINGS[documentTitle(doc.kind, doc.business)]}
+        title={HEADINGS[documentTitle(doc)]}
         number={doc.number}
         sub={doc.clientName}
-        total={computeTotals(doc.items, doc.vatEnabled, doc.advance).total}
+        total={totalsOf(doc).total}
         badge={<StatusBadge status={status} />}
       />
       {hasLinks && (
@@ -260,12 +261,9 @@ function DocumentView({ id }: { id: string }) {
             <DocumentLink
               key={note.id}
               id={note.id}
-              label={`${creditNoteName(note.business)} ${note.number}: AED ${formatAmount(note.difference + note.vat)}`}
+              label={`${creditNoteName(note)} ${note.number}: AED ${formatAmount(note.difference + note.vat)}`}
             />
           ))}
-          {notes.length > 0 && (
-            <span className="block pb-2">Left to pay after credit notes: AED {formatAmount(doc.paid ? 0 : amountDue(doc))}</span>
-          )}
         </div>
       )}
 
@@ -297,6 +295,7 @@ function DocumentView({ id }: { id: string }) {
           <InvoiceActions doc={doc} onChange={refresh} onLink={refresh} />
         </div>
       )}
+      {invoice && !draft && <Payments invoice={doc} onChange={refresh} />}
       {invoice && !draft && (
         <div className="print-hidden grid gap-3 sm:grid-cols-2">
           {!isFullyCredited(doc) && (

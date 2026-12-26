@@ -12,6 +12,8 @@ export const reminderFactsSchema = z.object({
   /** Empty when the invoice has no due date. */
   dueDate: z.string().regex(/^(\d{1,2} [A-Z][a-z]{2} \d{4})?$/),
   overdue: z.boolean(),
+  /** Something was already paid, so the amount is what is left. */
+  partPaid: z.boolean(),
 });
 
 export type ReminderFacts = z.infer<typeof reminderFactsSchema>;
@@ -22,22 +24,27 @@ export function reminderFacts(doc: SavedDoc, today: string): ReminderFacts {
     amount: `AED ${formatAmount(amountDue(doc))}`,
     dueDate: formatDate(doc.dueDate),
     overdue: invoiceStatus(doc, today) === "Overdue",
+    partPaid: (doc.received ?? 0) > 0,
   };
 }
 
 /** Used when the AI can't be reached or its wording isn't safe to send. */
-export function standardReminder({ number, amount, dueDate, overdue }: ReminderFacts): string {
+export function standardReminder(facts: ReminderFacts): string {
+  const { number, amount, dueDate, overdue, partPaid } = facts;
   const due = dueDate ? `, ${overdue ? "which was due" : "due"} on ${dueDate},` : "";
-  return `This is a friendly reminder that invoice ${number} for ${amount}${due} is still unpaid. We would be grateful if you could arrange payment. If you have already paid, please ignore this message.`;
+  const owed = partPaid
+    ? `a balance of ${amount} on invoice ${number}${due}`
+    : `invoice ${number} for ${amount}${due}`;
+  return `This is a friendly reminder that ${owed} is still unpaid. We would be grateful if you could arrange payment. If you have already paid, please ignore this message.`;
 }
 
 // The only words AI wording may use around the facts. Anything else, such as a fee or a deadline,
 // means the standard text is used instead.
 const WORDS = new Set(
   `a about all already am amount an and any appreciate appreciated are arrange arranged as at attention
-  be been but can check convenience could date dear disregard due for friendly from gentle grateful had has
+  balance be been but can check convenience could date dear disregard due for friendly from gentle grateful had has
   have hello hope if ignore in invoice is it its just kind kindly know let like look made may message
-  much not note of on once or our outstanding paid payment please polite received remain remains remind
+  much not note of on once or our outstanding paid payment please polite received remain remaining remains remind
   reminder settle settled so still thank thanks that the there this to unpaid us very was we we'd we're were
   when which will with would writing yet you you've your`.split(/\s+/),
 );

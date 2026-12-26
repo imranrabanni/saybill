@@ -1,6 +1,6 @@
 // Credit notes against issued invoices, in whole fils. A line can never give back more than it
 // has left, so all the notes on an invoice together can never take it below zero.
-import type { Business, SavedDoc, DraftItem } from "./document";
+import { documentTitle, linesOf, type Business, type SavedDoc, type DraftItem } from "./document";
 import { ENGLISH_HINT, isEnglishText } from "./text";
 import { formatAmount, lineVats, netAmount, parseAmount, parseQuantity } from "./money";
 
@@ -35,6 +35,8 @@ export interface CreditNote {
   clientContact: string;
   clientEmail: string;
   clientTrn?: string;
+  /** Whether the invoice is a Tax Invoice. Missing on earlier notes: decided by the TRN. */
+  taxInvoice?: boolean;
   /** As on the invoice. */
   business: Business;
 }
@@ -61,10 +63,11 @@ type Earlier = Pick<CreditNote, "lines" | "difference">[];
 type Credited = Pick<SavedDoc, "items" | "vatEnabled">;
 
 export function creditableLines(invoice: Credited, earlier: Earlier): CreditableLine[] {
-  const vats = invoice.vatEnabled ? lineVats(invoice.items) : [];
+  const items = linesOf(invoice);
+  const vats = lineVats(items);
   const done = earlier.flatMap((note) => note.lines);
-  return invoice.items.map((item, index) => {
-    const net = netAmount(item, invoice.vatEnabled) ?? 0;
+  return items.map((item, index) => {
+    const net = netAmount(item) ?? 0;
     const vat = vats[index] ?? 0;
     let netLeft = net;
     let vatLeft = vat;
@@ -139,10 +142,7 @@ export function planCredit(invoice: Credited, earlier: Earlier, choices: "full" 
         });
   if (lines.length === 0) throw new Error("Choose at least one line to credit.");
 
-  const value = invoice.items.reduce(
-    (sum, item) => sum + (netAmount(item, invoice.vatEnabled) ?? 0),
-    0,
-  );
+  const value = linesOf(invoice).reduce((sum, item) => sum + (netAmount(item) ?? 0), 0);
   const originalValue = value - earlier.reduce((sum, note) => sum + note.difference, 0);
   const difference = lines.reduce((sum, line) => sum + line.net, 0);
   return {
@@ -168,7 +168,7 @@ type CreditedInvoice<B> = Credited &
   > & { business: B };
 
 /** The next credit note on an invoice, every figure worked out from the invoice itself. */
-export function buildCreditNote<B extends { name: string }>(
+export function buildCreditNote<B extends { name: string; trn: string }>(
   invoice: CreditedInvoice<B>,
   earlier: Earlier,
   { reason, choices, today }: { reason: string; choices: "full" | CreditChoice[]; today: string },
@@ -184,6 +184,7 @@ export function buildCreditNote<B extends { name: string }>(
     invoiceId: invoice.id,
     invoiceNumber: invoice.number,
     invoiceDate: invoice.issueDate,
+    taxInvoice: documentTitle({ ...invoice, kind: "invoice" }) === "TAX INVOICE",
     issueDate: today,
     reason: reason.trim(),
     clientName: invoice.clientName,
@@ -204,5 +205,8 @@ export function creditNoteNumber(businessName: string, invoiceNumber: string, nt
   return `${initials}-CN-${digits}${nth > 1 ? `-${nth}` : ""}`;
 }
 
-export const creditNoteName = (business: Pick<Business, "trn">) =>
-  business.trn.trim() ? "Tax Credit Note" : "Credit Note";
+export const creditNoteName = (note: {
+  business: Pick<Business, "trn">;
+  taxInvoice?: boolean | undefined;
+}) =>
+  note.business.trn.trim() && note.taxInvoice !== false ? "Tax Credit Note" : "Credit Note";

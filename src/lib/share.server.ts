@@ -5,7 +5,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 
-import { sharedSchema, type SharedDocument } from "./share";
+import {
+  sharedSchema,
+  withoutQuoteBankDetails,
+  type SharedDocument,
+  type SharedView,
+} from "./share";
 
 /** 32 random bytes, safe to put in a web address. */
 function randomSecret(): string {
@@ -51,7 +56,9 @@ export async function readOwnDocument(
     if (found.error) fail("Couldn't read the logo", found.error);
     logo = found.data?.image ?? "";
   }
-  return sharedSchema.parse({ ...content, business: { ...business, logo } });
+  return withoutQuoteBankDetails(
+    sharedSchema.parse({ ...content, business: { ...business, logo } }),
+  );
 }
 
 /** `key` stays in the sender's browser and is what allows switching the link off. */
@@ -66,14 +73,51 @@ export async function createShare(document: SharedDocument) {
 }
 
 /** null when the link was switched off or never existed. */
-export async function readShare(token: string): Promise<SharedDocument | null> {
+export async function readShare(token: string): Promise<SharedView | null> {
   const { data, error } = await supabaseAdmin
     .from("shared_documents")
-    .select("document")
+    .select("document, switch_off_hash")
     .eq("token", token)
     .maybeSingle();
   if (error) fail("Couldn't read the link", error);
-  return data?.document ? sharedSchema.parse(data.document) : null;
+  if (!data?.document) return null;
+  // Also covers quote copies made while they still carried bank details.
+  const document = withoutQuoteBankDetails(sharedSchema.parse(data.document));
+  if (document.kind !== "invoice") return document;
+  return { ...document, ...(await settled(token, data.switch_off_hash, document.id)) };
+}
+
+/**
+ * What has been paid and credited on a shared invoice since its copy was made. The owner is the
+ * account that holds the link's switch-off key; any other row naming the token is ignored.
+ */
+async function settled(token: string, hash: string, invoiceId: string) {
+  const links = await supabaseAdmin
+    .from("share_links")
+    .select("user_id, switch_off_key")
+    .eq("token", token)
+    .eq("document_id", invoiceId);
+  if (links.error) fail("Couldn't read the link", links.error);
+  let owner = "";
+  for (const link of links.data) {
+    if ((await sha256(link.switch_off_key)) === hash) owner = link.user_id;
+  }
+  if (!owner) return {};
+  const [payments, notes] = await Promise.all([
+    supabaseAdmin.from("payments").select("amount").eq("user_id", owner).eq("invoice_id", invoiceId),
+    supabaseAdmin
+      .from("credit_notes")
+      .select("content")
+      .eq("user_id", owner)
+      .eq("invoice_id", invoiceId),
+  ]);
+  if (payments.error || notes.error) fail("Couldn't read the link", payments.error ?? notes.error);
+  const received = payments.data.reduce((sum, payment) => sum + payment.amount, 0);
+  const credited = notes.data.reduce((sum, row) => {
+    const note = row.content as { difference: number; vat: number };
+    return sum + note.difference + note.vat;
+  }, 0);
+  return received > 0 ? { received, credited } : {};
 }
 
 /** Deletes the online copy. The link then shows that it is no longer available. */

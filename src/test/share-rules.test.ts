@@ -1,31 +1,39 @@
 import { describe, expect, it, vi } from "vitest";
 
-// A stand-in for the online table.
-const rows = new Map<string, Record<string, unknown>>();
+// A stand-in for the online tables.
+type Row = Record<string, unknown>;
+const tables = new Map<string, Row[]>();
+const table = (name: string) => {
+  const rows = tables.get(name) ?? [];
+  tables.set(name, rows);
+  return rows;
+};
 vi.mock("@/integrations/supabase/client.server", () => {
-  const query = (change?: Record<string, unknown>) => {
+  const query = (name: string, change?: Row) => {
     const filters: [string, unknown][] = [];
     const matching = () =>
-      [...rows.values()].filter((row) => filters.every(([key, value]) => row[key] === value));
+      table(name).filter((row) => filters.every(([key, value]) => row[key] === value));
+    const result = async () => ({
+      data: matching().map((row) => Object.assign(row, change)),
+      error: null,
+    });
     const chain = {
       eq: (key: string, value: unknown) => (filters.push([key, value]), chain),
       maybeSingle: async () => ({ data: matching()[0] ?? null, error: null }),
-      select: async () => ({
-        data: matching().map((row) => Object.assign(row, change)),
-        error: null,
-      }),
+      select: result,
+      then: (done: (value: unknown) => unknown) => result().then(done),
     };
     return chain;
   };
   return {
     supabaseAdmin: {
-      from: () => ({
-        insert: async (row: Record<string, unknown>) => {
-          rows.set(row["token"] as string, row);
+      from: (name: string) => ({
+        insert: async (row: Row) => {
+          table(name).push(row);
           return { error: null };
         },
-        select: () => query(),
-        update: (change: Record<string, unknown>) => query(change),
+        select: () => query(name),
+        update: (change: Row) => query(name, change),
       }),
     },
   };
@@ -94,6 +102,34 @@ describe("sending by link", () => {
     expect(second.token).not.toBe(first.token);
     expect((await readShare(first.token))?.number).toBe("INV-001");
     expect(await readShare("guess")).toBeNull();
+  });
+
+  it("never carries bank details on a quote, even in a copy made before", async () => {
+    const business = { ...doc.business, bankName: "Test Bank", iban: "AE00 0000" };
+    for (const kind of ["quote", "invoice"] as const) {
+      const { token } = await createShare({ ...doc, kind, business });
+      expect((await readShare(token))?.business.iban).toBe(kind === "quote" ? "" : "AE00 0000");
+    }
+  });
+
+  it("shows what has been paid and credited, only from the account that made the link", async () => {
+    const { token, key } = await createShare(doc);
+    const pay = (user_id: string, amount: number) =>
+      table("payments").push({ user_id, invoice_id: "invoice-1", amount });
+    pay("owner", 30000);
+    pay("stranger", 99900);
+    table("credit_notes").push({
+      user_id: "owner",
+      invoice_id: "invoice-1",
+      content: { difference: 10000, vat: 500 },
+    });
+    // Someone holding the link can file it under their own account, but not with the right key.
+    const link = { token, document_id: "invoice-1" };
+    table("share_links").push({ ...link, user_id: "stranger", switch_off_key: "guess" });
+    expect(await readShare(token)).not.toHaveProperty("received");
+
+    table("share_links").push({ ...link, user_id: "owner", switch_off_key: key });
+    expect(await readShare(token)).toMatchObject({ received: 30000, credited: 10500 });
   });
 
   it("is no longer available once switched off, and only the sender can do that", async () => {

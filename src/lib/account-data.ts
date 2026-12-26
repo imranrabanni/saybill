@@ -4,7 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 
 import { saveCreditNote } from "./credit.functions";
-import type { Business } from "./document";
+import type { Business, Payment, PaymentMethod } from "./document";
+import { savePayment } from "./payment.functions";
 import type {
   Account,
   AccountRecords,
@@ -34,7 +35,15 @@ async function all<T>(
 
 async function loadRecords(userId: string): Promise<AccountRecords> {
   const exact = { count: "exact" } as const;
-  const [settings, documentRows, logoRows, linkRows, noteRows, counterRows] = await Promise.all([
+  const [
+    settings,
+    documentRows,
+    logoRows,
+    linkRows,
+    noteRows,
+    paymentRows,
+    counterRows,
+  ] = await Promise.all([
     supabase.from("business_settings").select("details").eq("user_id", userId).maybeSingle(),
     all((from, to) =>
       supabase
@@ -68,6 +77,15 @@ async function loadRecords(userId: string): Promise<AccountRecords> {
         .order("position")
         .range(from, to),
     ),
+    all((from, to) =>
+      supabase
+        .from("payments")
+        .select("id, invoice_id, paid_on, amount, method, note, marked", exact)
+        .eq("user_id", userId)
+        .order("created_at")
+        .order("id")
+        .range(from, to),
+    ),
     supabase.from("document_counters").select("kind, last").eq("user_id", userId),
   ]);
   // Another tab may have signed in as someone else while this was loading.
@@ -86,6 +104,17 @@ async function loadRecords(userId: string): Promise<AccountRecords> {
       counters,
       documents,
       creditNotes: noteRows.map((row) => row.content as unknown as StoredCreditNote),
+      payments: paymentRows.map(
+        (row): Payment => ({
+          id: row.id,
+          invoiceId: row.invoice_id,
+          date: row.paid_on,
+          amount: row.amount,
+          method: row.method as PaymentMethod,
+          note: row.note,
+          marked: row.marked,
+        }),
+      ),
       logos: Object.fromEntries(logoRows.map((row) => [row.id, row.image])),
     },
     links: Object.fromEntries(
@@ -165,6 +194,22 @@ async function persist(userId: string, next: AccountRecords, previous: AccountRe
           lines: note.lines.map(({ itemId, quantity, net }) => ({ itemId, quantity, net })),
         },
       });
+    }
+    const paid = new Map(previous.data.payments.map((payment) => [payment.id, payment]));
+    for (const payment of next.data.payments) {
+      if (paid.get(payment.id) === payment) continue;
+      await savePayment({ data: { ownerId: userId, ...payment } });
+    }
+    const left = new Set(next.data.payments.map((payment) => payment.id));
+    for (const payment of previous.data.payments) {
+      if (left.has(payment.id)) continue;
+      const { data, error } = await supabase
+        .from("payments")
+        .delete()
+        .eq("user_id", userId)
+        .eq("id", payment.id)
+        .select("id");
+      if (error || !data.length) throw error ?? new Error("Payment not deleted");
     }
   }
 

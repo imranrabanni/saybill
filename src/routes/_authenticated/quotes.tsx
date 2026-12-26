@@ -5,8 +5,7 @@ import { useRecordsVersion } from "@/components/account";
 import { DocSummary } from "@/components/doc-summary";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
-import type { SavedDoc } from "@/lib/document";
-import { computeTotals, formatAmount } from "@/lib/money";
+import { totalsOf, type SavedDoc } from "@/lib/document";
 import { documentName } from "@/lib/share";
 import { listDocuments } from "@/lib/storage";
 
@@ -56,7 +55,7 @@ function QuotesPage() {
                   client={doc.clientName}
                   number={doc.number}
                   detail={`Dated ${formatDate(doc.issueDate)}`}
-                  total={computeTotals(doc.items, doc.vatEnabled, doc.advance).total}
+                  total={totalsOf(doc).total}
                   status={invoice ? "Approved" : doc.cancelled ? "Cancelled" : "Open"}
                 />
               </Link>

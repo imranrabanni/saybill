@@ -3,16 +3,18 @@ import type { ReactNode } from "react";
 
 import { Field } from "@/components/field";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
-import { emptyItem, findIssues, tinFromTrn, type DocKind, type Draft, type DraftItem } from "@/lib/document";
+import { VatSelect } from "@/components/vat-select";
 import {
-  computeTotals,
-  formatAmount,
-  lineVats,
-  netAmount,
-  netRate,
-  VAT_PERCENT,
-} from "@/lib/money";
+  emptyItem,
+  findIssues,
+  linesOf,
+  tinFromTrn,
+  totalsOf,
+  type DocKind,
+  type Draft,
+  type DraftItem,
+} from "@/lib/document";
+import { formatAmount, lineVats, netAmount, netRate, VAT_PERCENT, type VatChoice } from "@/lib/money";
 
 interface Props {
   draft: Draft;
@@ -36,8 +38,12 @@ function focusField(id: string) {
 export function DraftEditor(props: Props) {
   const { draft, taxRegistered, onChange, onSave, onDiscard, invoiceOnly, children } = props;
   const issues = findIssues(draft);
-  const totals = computeTotals(draft.items, draft.vatEnabled, draft.advance);
-  const vats = taxRegistered && draft.vatEnabled ? lineVats(draft.items) : null;
+  const lines = linesOf(draft);
+  const totals = totalsOf(draft);
+  const vats = taxRegistered ? lineVats(lines) : null;
+  const showVat = lines.some(
+    (line) => line.vat === "standard" || (taxRegistered && line.vat === "zero"),
+  );
   const errorFor = (field: string) => issues.find((issue) => issue.field === field)?.message;
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
@@ -47,6 +53,9 @@ export function DraftEditor(props: Props) {
       "items",
       draft.items.map((item) => (item.id === id ? { ...item, ...patch } : item)),
     );
+  // Only a 5% line has an inclusive/exclusive choice.
+  const vatPatch = (vat: VatChoice): Partial<DraftItem> =>
+    vat === "standard" ? { vat } : { vat, vatInclusive: false };
   const field = (
     key:
       | "clientName"
@@ -142,9 +151,23 @@ export function DraftEditor(props: Props) {
 
       <div className="space-y-3">
         <h3 className="font-display text-base font-bold text-foreground">Items</h3>
-        {draft.items.map((item, index) => {
-          const amount = netAmount(item, draft.vatEnabled);
-          const rate = netRate(item, draft.vatEnabled);
+        {draft.items.length > 1 && (
+          <VatSelect
+            id="vat-all"
+            label="VAT for all lines"
+            placeholder="Apply to all lines"
+            value={lines.every((line) => line.vat === lines[0]?.vat) ? (lines[0]?.vat ?? "") : ""}
+            onChange={(vat) =>
+              set(
+                "items",
+                draft.items.map((item) => ({ ...item, ...vatPatch(vat) })),
+              )
+            }
+          />
+        )}
+        {lines.map((item, index) => {
+          const amount = netAmount(item);
+          const rate = netRate(item);
           return (
             <fieldset key={item.id} className="space-y-3 rounded-lg border bg-card p-4">
               <legend className="sr-only">Item {index + 1}</legend>
@@ -182,7 +205,13 @@ export function DraftEditor(props: Props) {
                   onChange={(code) => setItem(item.id, { code })}
                 />
               </div>
-              {draft.vatEnabled && (
+              <VatSelect
+                id={`vat-choice-${item.id}`}
+                label="VAT"
+                value={item.vat}
+                onChange={(vat) => setItem(item.id, vatPatch(vat))}
+              />
+              {item.vat === "standard" && (
                 <div
                   role="radiogroup"
                   aria-label={`VAT on item ${index + 1} price`}
@@ -222,12 +251,12 @@ export function DraftEditor(props: Props) {
                   <p className="font-display font-bold">
                     {amount === null ? "AED —" : `AED ${formatAmount(amount)}`}
                   </p>
-                  {draft.vatEnabled && item.vatInclusive && rate !== null && (
+                  {item.vat === "standard" && item.vatInclusive && rate !== null && (
                     <p className="text-sm text-muted-foreground">
                       Without VAT, AED {formatAmount(rate)} each
                     </p>
                   )}
-                  {vats && amount !== null && (
+                  {vats && item.vat === "standard" && amount !== null && (
                     <p className="text-sm text-muted-foreground">
                       VAT {VAT_PERCENT}%: AED {formatAmount(vats[index] ?? 0)}
                     </p>
@@ -248,24 +277,10 @@ export function DraftEditor(props: Props) {
       </div>
 
       <div className="space-y-4">
-        <label className="flex min-h-12 items-center justify-between gap-3 rounded-lg border px-4 py-1 bg-card">
-          <span className="font-semibold text-foreground">Add {VAT_PERCENT}% VAT</span>
-          <Switch
-            checked={draft.vatEnabled}
-            onCheckedChange={(checked) => set("vatEnabled", checked)}
-          />
-        </label>
-        {taxRegistered && !draft.vatEnabled && (
-          <p className="text-sm font-medium">
-            Tax invoices include {VAT_PERCENT}% VAT. Switch it on to save this as an invoice.
-          </p>
-        )}
         <Field label="Advance already paid (optional)" inputMode="decimal" {...field("advance")} />
         <dl className="space-y-2 rounded-xl border bg-card p-4" data-testid="totals">
           <Row label="Subtotal" value={formatAmount(totals.subtotal)} />
-          {draft.vatEnabled && (
-            <Row label={`VAT (${VAT_PERCENT}%)`} value={formatAmount(totals.vat)} />
-          )}
+          {showVat && <Row label={`VAT (${VAT_PERCENT}%)`} value={formatAmount(totals.vat)} />}
           {totals.advance > 0 && <Row label="Advance" value={formatAmount(totals.advance)} />}
           <div className="flex justify-between gap-3 border-t pt-3 font-display text-xl font-bold text-foreground">
             <dt>Total</dt>

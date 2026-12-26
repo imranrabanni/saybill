@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { ScrollText } from "lucide-react";
 import { useLayoutEffect, useState } from "react";
 
 import { useRecordsVersion } from "@/components/account";
@@ -12,10 +13,11 @@ import {
   amountDue,
   invoiceStatus,
   matchesFilter,
+  totalsOf,
   type InvoiceFilter,
   type SavedDoc,
 } from "@/lib/document";
-import { computeTotals, formatAmount } from "@/lib/money";
+import { formatAmount } from "@/lib/money";
 import { listDocuments } from "@/lib/storage";
 
 const TITLE = "Invoices — SayBill";
@@ -62,7 +64,14 @@ function InvoicesPage() {
 
   return (
     <main className="mx-auto max-w-2xl space-y-4 px-4 py-6">
-        <h1 className="font-display text-2xl font-bold">Invoices</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="font-display text-2xl font-bold">Invoices</h1>
+          <Button asChild variant="secondary" className="h-11">
+            <Link to="/statement">
+              <ScrollText aria-hidden /> Statement of account
+            </Link>
+          </Button>
+        </div>
         {invoices && <OwedTiles invoices={invoices} today={today} />}
         {invoices && (
           <AskInvoices client={invoices.find((doc) => doc.status === "issued")?.clientName} />
@@ -100,7 +109,8 @@ function InvoicesPage() {
         <ul className="divide-y overflow-hidden rounded-lg border bg-card empty:hidden">
           {shown?.map((doc) => {
             const status = invoiceStatus(doc, today);
-            const total = computeTotals(doc.items, doc.vatEnabled, doc.advance).total;
+            const total = totalsOf(doc).total;
+            const received = doc.received ?? 0;
             return (
               <li key={doc.id} className="px-4 py-3">
                 <Link to="/documents/$id" params={{ id: doc.id }} className="block">
@@ -112,11 +122,16 @@ function InvoicesPage() {
                     status={status}
                   />
                 </Link>
-                {(doc.credited ?? 0) > 0 && (
+                {((doc.credited ?? 0) > 0 || received > 0) && (
                   <p className="mt-1 text-sm font-medium">
-                    Credited AED {formatAmount(doc.credited ?? 0)}
-                    {(status === "Unpaid" || status === "Overdue") &&
-                      `, AED ${formatAmount(amountDue(doc))} left to pay`}
+                    {[
+                      (doc.credited ?? 0) > 0 && `Credited AED ${formatAmount(doc.credited ?? 0)}`,
+                      received > 0 && `Received AED ${formatAmount(received)}`,
+                      matchesFilter(status, "unpaid") &&
+                        `AED ${formatAmount(amountDue(doc))} left to pay`,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
                   </p>
                 )}
                 <div className="mt-2 flex flex-wrap gap-2 empty:hidden">

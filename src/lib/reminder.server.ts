@@ -8,6 +8,7 @@ You are given JSON facts. Reply with two or three plain English sentences in sim
 Rules:
 - Include "number", "amount" and, unless it is empty, "dueDate", each copied exactly as given.
 - If overdue is true, the due date has passed. Otherwise just say it is unpaid and do not mention lateness.
+- If partPaid is true, "amount" is the remaining balance on the invoice, not its full total: say so.
 - Say that if payment has already been made, they can ignore the message.
 - Do not add anything else: no names, greeting, sign-off, links, other numbers or dates, fees, penalties, deadlines, threats, payment methods or promises.`;
 

@@ -2,7 +2,8 @@
 import { z } from "zod";
 
 import { creditNoteName } from "./credit";
-import { documentTitle, type SavedDoc } from "./document";
+import { documentTitle, type Titled } from "./document";
+import { VAT_CHOICES } from "./money";
 
 const text = z.string().max(5000);
 const fils = z.number().int();
@@ -47,10 +48,11 @@ export const sharedDocumentSchema = z.object({
         quantity: text,
         unitPrice: text,
         vatInclusive: z.boolean().optional(),
+        vat: z.enum(VAT_CHOICES).optional(),
       }),
     )
     .max(200),
-  vatEnabled: z.boolean(),
+  vatEnabled: z.boolean().optional(),
   advance: text,
   clientTrn: text.optional(),
   clientTin: text.optional(),
@@ -82,6 +84,7 @@ export const sharedCreditNoteSchema = z.object({
   clientContact: text,
   clientEmail: text,
   clientTrn: text.optional(),
+  taxInvoice: z.boolean().optional(),
   business: businessSchema,
 });
 
@@ -90,18 +93,34 @@ export const sharedSchema = z.union([sharedDocumentSchema, sharedCreditNoteSchem
 
 export type SharedDocument = z.infer<typeof sharedSchema>;
 
+/** A link's document, with what has been paid and credited on an invoice as of now. */
+export type SharedView = SharedDocument & { received?: number; credited?: number };
+
+/** Quotes never show bank details, so a shared quote doesn't carry them either. */
+export function withoutQuoteBankDetails(document: SharedDocument): SharedDocument {
+  if (document.kind !== "quote") return document;
+  return {
+    ...document,
+    business: {
+      ...document.business,
+      bankName: "",
+      accountTitle: "",
+      accountNumber: "",
+      iban: "",
+      swift: "",
+    },
+  };
+}
+
 const NAMES = { QUOTE: "Quote", INVOICE: "Invoice", "TAX INVOICE": "Tax Invoice" } as const;
 
-type Named = {
-  kind: SavedDoc["kind"] | "creditNote";
-  number: string;
-  business: { name: string; trn: string };
-};
+type Named = { number: string; business: { name: string; trn: string } } & (
+  | Pick<Titled, "kind" | "items">
+  | { kind: "creditNote"; taxInvoice?: boolean | undefined }
+);
 
-export const documentName = (doc: Pick<Named, "kind" | "business">) =>
-  doc.kind === "creditNote"
-    ? creditNoteName(doc.business)
-    : NAMES[documentTitle(doc.kind, doc.business)];
+export const documentName = (doc: Named) =>
+  doc.kind === "creditNote" ? creditNoteName(doc) : NAMES[documentTitle(doc)];
 
 export const shareUrl = (origin: string, token: string) => `${origin}/share/${token}`;
 

@@ -154,6 +154,51 @@ export type Database = {
         }
         Relationships: []
       }
+      payments: {
+        Row: {
+          amount: number
+          created_at: string
+          id: string
+          invoice_id: string
+          marked: boolean
+          method: string
+          note: string
+          paid_on: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          id: string
+          invoice_id: string
+          marked?: boolean
+          method: string
+          note?: string
+          paid_on: string
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          id?: string
+          invoice_id?: string
+          marked?: boolean
+          method?: string
+          note?: string
+          paid_on?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payments_user_id_invoice_id_fkey"
+            columns: ["user_id", "invoice_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["user_id", "id"]
+          },
+        ]
+      }
       share_links: {
         Row: {
           document_id: string
@@ -203,6 +248,20 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      save_payment: {
+        Args: {
+          p_amount: number
+          p_date: string
+          p_id: string
+          p_invoice: string
+          p_marked: boolean
+          p_method: string
+          p_note: string
+          p_total: number
+          p_user: string
+        }
+        Returns: undefined
+      }
       use_ai_request: { Args: Record<PropertyKey, never>; Returns: boolean }
     }
     Enums: {

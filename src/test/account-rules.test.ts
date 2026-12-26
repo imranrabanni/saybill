@@ -41,7 +41,7 @@ describe("account records", () => {
 
 const records = (name = ""): AccountRecords => ({
   business: { name },
-  data: { counters: { quote: 0, invoice: 0 }, documents: [], creditNotes: [], logos: {} },
+  data: { counters: { quote: 0, invoice: 0 }, documents: [], creditNotes: [], payments: [], logos: {} },
   links: {},
 });
 

@@ -55,6 +55,7 @@ describe("payment reminder", () => {
     amount: "AED 1,050.00",
     dueDate: "9 Dec 2026",
     overdue: true,
+    partPaid: false,
   };
 
   it("uses the invoice's number, amount due and due date", () => {

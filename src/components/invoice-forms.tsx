@@ -6,7 +6,13 @@ import { DraftEditor } from "@/components/draft-editor";
 import { Field } from "@/components/field";
 import { SmartCheckDialog } from "@/components/smart-check-dialog";
 import { todayIso } from "@/lib/dates";
-import { businessProblem, emptyDraft, type Draft, type SavedDoc } from "@/lib/document";
+import {
+  businessProblem,
+  emptyDraft,
+  linesOf,
+  type Draft,
+  type SavedDoc,
+} from "@/lib/document";
 import { smartCheck, type SmartWarning } from "@/lib/smart-check";
 import {
   amendInvoice,
@@ -29,8 +35,7 @@ const draftOf = (doc: SavedDoc): Draft => ({
   scope: doc.scope,
   issueDate: doc.issueDate,
   dueDate: doc.dueDate,
-  items: doc.items.map((item) => ({ ...item })),
-  vatEnabled: doc.vatEnabled,
+  items: linesOf(doc),
   advance: doc.advance,
   notes: [],
 });
@@ -119,7 +124,6 @@ export function AdditionalInvoice({ original, onSaved, onCancel }: AdditionalPro
     clientEmail: original.clientEmail,
     ...(original.clientTrn !== undefined ? { clientTrn: original.clientTrn } : {}),
     ...(original.clientTin !== undefined ? { clientTin: original.clientTin } : {}),
-    vatEnabled: original.vatEnabled,
   }));
   const [warnings, setWarnings] = useState<SmartWarning[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -127,7 +131,7 @@ export function AdditionalInvoice({ original, onSaved, onCancel }: AdditionalPro
   const save = async (confirmed: boolean) => {
     if (busy) return;
     const business = loadBusiness();
-    const problem = businessProblem(business, "invoice", draft.vatEnabled);
+    const problem = businessProblem(business);
     if (problem) {
       toast.error(problem);
       return;

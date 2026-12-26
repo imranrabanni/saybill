@@ -1,7 +1,7 @@
 // What an amendment changed, in words, for the invoice's history.
 import { formatDate } from "./dates";
-import type { Draft, DraftItem, SavedDoc } from "./document";
-import { computeTotals, formatAmount } from "./money";
+import { linesOf, totalsOf, type Draft, type DraftItem, type SavedDoc } from "./document";
+import { formatAmount, VAT_CHOICE_LABELS } from "./money";
 
 const FIELDS = [
   ["clientName", "Client name"],
@@ -33,8 +33,8 @@ export function describeChanges(before: Amendable, after: Amendable): string[] {
     if (from !== to) changes.push(`${label}: ${shown(key, from)} → ${shown(key, to)}`);
   }
 
-  const old = new Map(before.items.map((item) => [item.id, item]));
-  for (const item of after.items) {
+  const old = new Map(linesOf(before).map((item) => [item.id, item]));
+  for (const item of linesOf(after)) {
     const was = old.get(item.id);
     old.delete(item.id);
     if (!was) {
@@ -51,17 +51,18 @@ export function describeChanges(before: Amendable, after: Amendable): string[] {
         changes.push(`Line "${was.description}" ${label}: ${was[key] || "(empty)"} → ${item[key] || "(empty)"}`);
       }
     }
-    if (Boolean(was.vatInclusive) !== Boolean(item.vatInclusive)) {
+    if (was.vat !== item.vat) {
+      changes.push(
+        `Line "${was.description}" VAT: ${VAT_CHOICE_LABELS[was.vat]} → ${VAT_CHOICE_LABELS[item.vat]}`,
+      );
+    }
+    if (item.vat === "standard" && Boolean(was.vatInclusive) !== Boolean(item.vatInclusive)) {
       changes.push(`Line "${was.description}": price now VAT ${item.vatInclusive ? "inclusive" : "exclusive"}`);
     }
   }
   for (const item of old.values()) changes.push(`Removed line ${line(item)}`);
 
-  if (before.vatEnabled !== after.vatEnabled) {
-    changes.push(`VAT switched ${after.vatEnabled ? "on" : "off"}`);
-  }
-  const total = (draft: Draft) =>
-    formatAmount(computeTotals(draft.items, draft.vatEnabled, draft.advance).total);
+  const total = (draft: Draft) => formatAmount(totalsOf(draft).total);
   if (total(before) !== total(after)) {
     changes.push(`Total: AED ${total(before)} → AED ${total(after)}`);
   }

@@ -5,16 +5,24 @@ import { autoTable } from "jspdf-autotable";
 
 import { creditNoteName, type CreditNote } from "./credit";
 import { formatDate } from "./dates";
-import { documentTitle, printedSupplyDate, type Business, type SavedDoc } from "./document";
 import {
-  computeTotals,
+  documentTitle,
+  linesOf,
+  printedSupplyDate,
+  totalsOf,
+  type Business,
+  type SavedDoc,
+} from "./document";
+import {
   formatAmount,
   lineVats,
   netAmount,
   netRate,
   normalizeNumber,
   VAT_PERCENT,
+  type VatChoice,
 } from "./money";
+import type { Statement } from "./statement";
 import { toLatin } from "./text";
 
 type RGB = [number, number, number];
@@ -127,11 +135,20 @@ function markDraft(pdf: jsPDF) {
   }
 }
 
+/** A line's treatment as shown in a Tax Invoice's VAT column. */
+const VAT_COLUMN: Record<VatChoice, string> = {
+  standard: `${VAT_PERCENT}%`,
+  zero: "0%",
+  exempt: "Exempt",
+  outOfScope: "Out of scope",
+};
+
 export function buildPdf(doc: SavedDoc): jsPDF {
   const { business } = doc;
-  const totals = computeTotals(doc.items, doc.vatEnabled, doc.advance);
+  const items = linesOf(doc);
+  const totals = totalsOf(doc);
   const isQuote = doc.kind === "quote";
-  const title = documentTitle(doc.kind, business);
+  const title = documentTitle(doc);
   const { pdf, style, wrap, row, gap, heading, below } = startPage(business, title, 26);
 
   row(isQuote ? "Quote #" : "Invoice #", doc.number);
@@ -170,10 +187,9 @@ export function buildPdf(doc: SavedDoc): jsPDF {
   }
 
   // Items table. Tax invoices also show VAT on every line.
-  const vats =
-    doc.vatEnabled && documentTitle(doc.kind, business) === "TAX INVOICE"
-      ? lineVats(doc.items)
-      : null;
+  const vats = title === "TAX INVOICE" ? lineVats(items) : null;
+  // Words such as "Exempt" need a little more room than a percentage.
+  const worded = items.some((item) => item.vat === "exempt" || item.vat === "outOfScope");
   const columns: { title: string; width?: number; align: "left" | "center" | "right" }[] = [
     { title: "Code", width: vats ? 12 : 18, align: "left" },
     { title: "Description", align: "left" },
@@ -183,7 +199,7 @@ export function buildPdf(doc: SavedDoc): jsPDF {
     { title: "Amount (AED)", width: vats ? 28 : 32, align: "right" },
     ...(vats
       ? ([
-          { title: "VAT %", width: 15, align: "right" },
+          { title: worded ? "VAT" : "VAT %", width: worded ? 17 : 15, align: "right" },
           { title: "VAT (AED)", width: 23, align: "right" },
         ] as const)
       : []),
@@ -202,14 +218,14 @@ export function buildPdf(doc: SavedDoc): jsPDF {
       ]),
     ),
     head: [columns.map((column) => column.title)],
-    body: doc.items.map((item, index) => [
+    body: items.map((item, index) => [
       toLatin(item.code) || String(index + 1).padStart(2, "0"),
       toLatin(item.description),
       normalizeNumber(item.quantity),
-      formatAmount(netRate(item, doc.vatEnabled) ?? 0),
+      formatAmount(netRate(item) ?? 0),
       "AED",
-      formatAmount(netAmount(item, doc.vatEnabled) ?? 0),
-      ...(vats ? [`${VAT_PERCENT}%`, formatAmount(vats[index] ?? 0)] : []),
+      formatAmount(netAmount(item) ?? 0),
+      ...(vats ? [VAT_COLUMN[item.vat], formatAmount(vats[index] ?? 0)] : []),
     ]),
     didParseCell: (data) => {
       if (data.section === "head") {
@@ -222,9 +238,21 @@ export function buildPdf(doc: SavedDoc): jsPDF {
   // Totals box, right
   const boxX = 116;
   const rows: [string, string][] = [["Subtotal", formatAmount(totals.subtotal)]];
-  if (doc.vatEnabled) rows.push([`VAT (${VAT_PERCENT}%)`, formatAmount(totals.vat)]);
+  if (vats || items.some((item) => item.vat === "standard")) {
+    rows.push([`VAT (${VAT_PERCENT}%)`, formatAmount(totals.vat)]);
+  }
   if (totals.advance > 0) rows.push(["Advance", formatAmount(totals.advance)]);
-  const boxH = rows.length * 7 + 11;
+  // Once something has been paid: what was taken off and what is left.
+  const received = doc.received ?? 0;
+  const settled: [string, string][] = [];
+  if (received > 0) {
+    const credited = doc.credited ?? 0;
+    if (credited > 0) settled.push(["Credit notes", formatAmount(credited)]);
+    settled.push(["Payments received", formatAmount(received)]);
+    const due = Math.max(0, totals.total - credited - received);
+    settled.push(["Balance due", `AED ${formatAmount(due)}`]);
+  }
+  const boxH = rows.length * 7 + 11 + settled.length * 7;
   y += 4;
   if (y + boxH > PAGE_BOTTOM) {
     pdf.addPage();
@@ -245,17 +273,26 @@ export function buildPdf(doc: SavedDoc): jsPDF {
   style(13, NAVY, true);
   pdf.text("Total", boxX + 3, totalY);
   pdf.text(`AED ${formatAmount(totals.total)}`, RIGHT - 3, totalY, { align: "right" });
+  settled.forEach(([label, value], i) => {
+    const rowY = y + rows.length * 7 + 11 + i * 7;
+    pdf.line(boxX, rowY, RIGHT, rowY);
+    const last = i === settled.length - 1;
+    style(last ? 11 : 9.5, last ? NAVY : GREY, last);
+    pdf.text(label, boxX + 3, rowY + 4.8);
+    style(last ? 11 : 9.5, last ? NAVY : DARK, last);
+    pdf.text(value, RIGHT - 3, rowY + 4.8, { align: "right" });
+  });
   y += boxH;
 
-  // Bank details and footer, pinned to the bottom of the last page
+  // Bank details (invoices only) and footer, pinned to the bottom of the last page
   const bank = (
-    [
+    isQuote ? [] : ([
       ["Bank", business.bankName],
       ["Account Title", business.accountTitle],
       ["Account No.", business.accountNumber],
       ["IBAN", business.iban],
       ["SWIFT", business.swift],
-    ] as const
+    ] as const)
   ).filter(([, value]) => value.trim());
 
   style(9);
@@ -289,7 +326,7 @@ export function buildPdf(doc: SavedDoc): jsPDF {
 
 export function buildCreditNotePdf(note: CreditNote): jsPDF {
   const { business } = note;
-  const title = creditNoteName(business).toUpperCase();
+  const title = creditNoteName(note).toUpperCase();
   const { pdf, style, wrap, row, gap, heading, below } = startPage(business, title, 20);
   const total = note.difference + note.vat;
 
@@ -314,7 +351,7 @@ export function buildCreditNotePdf(note: CreditNote): jsPDF {
     y += 4.4;
   }
 
-  const taxed = note.vat > 0;
+  const taxed = note.vat > 0 || note.taxInvoice === true;
   autoTable(pdf, {
     startY: y + 2,
     margin: { left: M, right: M, top: M, bottom: M },
@@ -371,5 +408,76 @@ export function buildCreditNotePdf(note: CreditNote): jsPDF {
   pdf.text(`AED ${formatAmount(total)}`, RIGHT - 3, totalY, { align: "right" });
 
   pdf.setProperties({ title: `${title} ${note.number}` });
+  return pdf;
+}
+
+export function buildStatementPdf(statement: Statement): jsPDF {
+  const { business, client } = statement;
+  const title = "STATEMENT OF ACCOUNT";
+  const { pdf, style, row, gap, below } = startPage(business, title, 18);
+
+  row("Statement Date", formatDate(statement.today));
+  row("From", formatDate(statement.from));
+  row("To", formatDate(statement.to));
+  row("Closing Balance", `AED ${formatAmount(statement.closing)}`, true);
+  gap();
+  row("Client", client.name);
+  row("Address", client.address);
+  row("Contact", client.contact);
+  row("Email", client.email);
+  row("Client TRN", client.trn);
+  row("Customer TIN", client.tin);
+
+  const money = (fils: number) => (fils ? formatAmount(fils) : "");
+  autoTable(pdf, {
+    startY: below(),
+    margin: { left: M, right: M, top: M, bottom: M },
+    theme: "grid",
+    rowPageBreak: "avoid",
+    styles: { ...TABLE_STYLES, cellPadding: 2.4 },
+    headStyles: HEAD_STYLES,
+    columnStyles: {
+      0: { cellWidth: 24 },
+      2: { halign: "right", cellWidth: 28 },
+      3: { halign: "right", cellWidth: 30 },
+      4: { halign: "right", cellWidth: 30 },
+    },
+    head: [["Date", "Details", "Charges (AED)", "Paid or credited (AED)", "Balance (AED)"]],
+    body: [
+      ["", "Opening balance", "", "", formatAmount(statement.opening)],
+      ...statement.entries.map((entry) => [
+        formatDate(entry.date),
+        toLatin(entry.label),
+        money(entry.charge),
+        money(entry.credit),
+        formatAmount(entry.balance),
+      ]),
+      [
+        "",
+        "Closing balance",
+        formatAmount(statement.charges),
+        formatAmount(statement.credits),
+        formatAmount(statement.closing),
+      ],
+    ],
+    didParseCell: (data) => {
+      if (data.section === "head" && data.column.index > 1) data.cell.styles.halign = "right";
+      if (data.section === "body" && data.row.index === statement.entries.length + 1) {
+        data.cell.styles.fontStyle = "bold";
+      }
+    },
+  });
+
+  if (statement.closing < 0 || statement.opening < 0) {
+    let y = tableEnd(pdf) + 6;
+    if (y > PAGE_BOTTOM) {
+      pdf.addPage();
+      y = M;
+    }
+    style(9, GREY);
+    pdf.text("A balance with a minus sign is in the client's favour.", M, y);
+  }
+
+  pdf.setProperties({ title: `${title} ${client.name}` });
   return pdf;
 }
