@@ -1,7 +1,12 @@
-import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
 
 import { useAccount } from "@/components/account";
 import { SignInCard } from "@/components/sign-in-card";
+
+// Same wording and tap size on every screen that offers a way back.
+const BACK_LINK =
+  "inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-muted-foreground transition-colors hover:text-link";
 
 const TITLE = "Log in or register — SayBill";
 const DESCRIPTION = "Log in to keep your quotes and invoices in your own account.";
@@ -25,6 +30,10 @@ function AuthPage() {
   if (userId) return <Navigate to="/" replace />;
   return (
     <main className="mx-auto max-w-md space-y-3 px-4 py-4">
+      <Link to="/" className={BACK_LINK}>
+        <ArrowLeft className="size-4" aria-hidden />
+        Back to home
+      </Link>
       <header className="space-y-1">
         <h1 className="font-display text-2xl font-bold leading-tight text-foreground">
           SayBill: Say it. Bill it.
