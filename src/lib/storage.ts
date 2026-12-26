@@ -223,8 +223,13 @@ function expand<T extends { business: StoredDoc["business"] }>(doc: T, logos: Da
 export function listDocuments(): SavedDoc[] {
   const data = loadData();
   const credited = new Map<string, number>();
+  const afterPaid = new Map<string, number>();
   for (const note of data.creditNotes) {
-    credited.set(note.invoiceId, (credited.get(note.invoiceId) ?? 0) + note.difference + note.vat);
+    const value = note.difference + note.vat;
+    credited.set(note.invoiceId, (credited.get(note.invoiceId) ?? 0) + value);
+    if (note.afterPaid) {
+      afterPaid.set(note.invoiceId, (afterPaid.get(note.invoiceId) ?? 0) + value);
+    }
   }
   const payments = new Map<string, Payment[]>();
   for (const payment of data.payments) {
@@ -233,10 +238,12 @@ export function listDocuments(): SavedDoc[] {
   return data.documents
     .map((doc): SavedDoc => {
       const amount = credited.get(doc.id);
+      const later = afterPaid.get(doc.id);
       const paid = payments.get(doc.id)?.sort((a, b) => a.date.localeCompare(b.date));
       return {
         ...expand(doc, data.logos),
         ...(amount ? { credited: amount } : {}),
+        ...(later ? { creditedAfterPaid: later } : {}),
         ...(paid
           ? { payments: paid, received: paid.reduce((sum, payment) => sum + payment.amount, 0) }
           : {}),

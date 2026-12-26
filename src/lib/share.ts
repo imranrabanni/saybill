@@ -94,7 +94,12 @@ export const sharedSchema = z.union([sharedDocumentSchema, sharedCreditNoteSchem
 export type SharedDocument = z.infer<typeof sharedSchema>;
 
 /** A link's document, with what has been paid and credited on an invoice as of now. */
-export type SharedView = SharedDocument & { received?: number; credited?: number };
+export type SharedView = SharedDocument & {
+  paid?: boolean;
+  received?: number;
+  credited?: number;
+  creditedAfterPaid?: number;
+};
 
 /** Quotes never show bank details, so a shared quote doesn't carry them either. */
 export function withoutQuoteBankDetails(document: SharedDocument): SharedDocument {

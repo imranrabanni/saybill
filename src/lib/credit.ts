@@ -37,6 +37,8 @@ export interface CreditNote {
   clientTrn?: string;
   /** Whether the invoice is a Tax Invoice. Missing on earlier notes: decided by the TRN. */
   taxInvoice?: boolean;
+  /** Made once the invoice was already marked as paid, so it doesn't change what was paid. */
+  afterPaid?: boolean;
   /** As on the invoice. */
   business: Business;
 }
@@ -165,6 +167,7 @@ type CreditedInvoice<B> = Credited &
     | "clientContact"
     | "clientEmail"
     | "clientTrn"
+    | "paid"
   > & { business: B };
 
 /** The next credit note on an invoice, every figure worked out from the invoice itself. */
@@ -185,6 +188,7 @@ export function buildCreditNote<B extends { name: string; trn: string }>(
     invoiceNumber: invoice.number,
     invoiceDate: invoice.issueDate,
     taxInvoice: documentTitle({ ...invoice, kind: "invoice" }) === "TAX INVOICE",
+    ...(invoice.paid ? { afterPaid: true } : {}),
     issueDate: today,
     reason: reason.trim(),
     clientName: invoice.clientName,

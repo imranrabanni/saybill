@@ -132,6 +132,18 @@ describe("sending by link", () => {
     expect(await readShare(token)).toMatchObject({ received: 30000, credited: 10500 });
   });
 
+  it("shows a credit or an earlier mark-as-paid even with no payment recorded", async () => {
+    const { token, key } = await createShare({ ...doc, id: "invoice-7" });
+    const owned = { user_id: "owner", invoice_id: "invoice-7" };
+    table("share_links").push({ ...owned, token, document_id: "invoice-7", switch_off_key: key });
+    table("documents").push({ user_id: "owner", id: "invoice-7", content: {} });
+    table("credit_notes").push({ ...owned, content: { difference: 10000, vat: 500 } });
+    expect(await readShare(token)).toMatchObject({ paid: false, received: 0, credited: 10500 });
+
+    table("documents").at(-1)!["content"] = { paid: true };
+    expect(await readShare(token)).toMatchObject({ paid: true, credited: 10500 });
+  });
+
   it("is no longer available once switched off, and only the sender can do that", async () => {
     const { token, key } = await createShare(doc);
     vi.spyOn(console, "error").mockImplementation(() => {});

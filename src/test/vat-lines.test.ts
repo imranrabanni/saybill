@@ -129,6 +129,14 @@ describe("VAT on each line", () => {
     expect(items.map((each) => each.vatInclusive)).toEqual([true, false, false, false]);
   });
 
+  it("prints the balance once something is paid or credited", () => {
+    const saved = saveDocument("invoice", mixed, TEST_BUSINESS);
+    const printed = (extra: object) => buildPdf({ ...saved, ...extra }).output();
+    expect(printed({})).not.toContain("Balance due");
+    expect(printed({ credited: 10000 })).toContain("Balance due");
+    expect(printed({ paid: true })).toContain("Payments received");
+  });
+
   it("prints bank details on invoices and never on quotes", () => {
     for (const kind of ["quote", "invoice"] as const) {
       const saved = saveDocument(kind, mixed, TEST_BUSINESS);

@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { answerQuestion, type AskQuery } from "@/lib/ask";
-import { amountDue, emptyDraft, invoiceStatus, matchesFilter } from "@/lib/document";
+import {
+  amountDue,
+  amountReceived,
+  emptyDraft,
+  invoiceStatus,
+  matchesFilter,
+} from "@/lib/document";
 import { isSafeReminder, reminderFacts, standardReminder } from "@/lib/reminder";
 import { buildStatement, statementClients } from "@/lib/statement";
 import {
@@ -146,6 +152,16 @@ describe("statement of account", () => {
     const november = statement("2026-11-01", "2026-11-05");
     expect([november.opening, november.closing]).toEqual([75000, 169500]);
     expect(november.entries).toHaveLength(2);
+  });
+
+  it("keeps what was paid when a credit note follows an earlier mark-as-paid", () => {
+    // As saved before payments were recorded: marked paid, with no payment.
+    const old = { ...draft("2026-10-01"), status: "issued" as const, paid: true };
+    const note = { credited: 10500, creditedAfterPaid: 10500 };
+    expect(amountReceived({ ...old, ...note })).toBe(105000);
+    expect(amountDue({ ...old, ...note })).toBe(0);
+    // A credit already there when it was marked paid had come off what was paid.
+    expect(amountReceived({ ...old, credited: 10500 })).toBe(94500);
   });
 
   it("shows an invoice marked paid before payments existed as settled", () => {

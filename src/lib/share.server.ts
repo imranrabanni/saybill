@@ -103,7 +103,13 @@ async function settled(token: string, hash: string, invoiceId: string) {
     if ((await sha256(link.switch_off_key)) === hash) owner = link.user_id;
   }
   if (!owner) return {};
-  const [payments, notes] = await Promise.all([
+  const [invoice, payments, notes] = await Promise.all([
+    supabaseAdmin
+      .from("documents")
+      .select("content")
+      .eq("user_id", owner)
+      .eq("id", invoiceId)
+      .maybeSingle(),
     supabaseAdmin.from("payments").select("amount").eq("user_id", owner).eq("invoice_id", invoiceId),
     supabaseAdmin
       .from("credit_notes")
@@ -111,13 +117,21 @@ async function settled(token: string, hash: string, invoiceId: string) {
       .eq("user_id", owner)
       .eq("invoice_id", invoiceId),
   ]);
-  if (payments.error || notes.error) fail("Couldn't read the link", payments.error ?? notes.error);
-  const received = payments.data.reduce((sum, payment) => sum + payment.amount, 0);
-  const credited = notes.data.reduce((sum, row) => {
-    const note = row.content as { difference: number; vat: number };
-    return sum + note.difference + note.vat;
-  }, 0);
-  return received > 0 ? { received, credited } : {};
+  const failed = invoice.error ?? payments.error ?? notes.error;
+  if (failed || !payments.data || !notes.data) fail("Couldn't read the link", failed);
+  let credited = 0;
+  let creditedAfterPaid = 0;
+  for (const row of notes.data) {
+    const note = row.content as { difference: number; vat: number; afterPaid?: boolean };
+    credited += note.difference + note.vat;
+    if (note.afterPaid) creditedAfterPaid += note.difference + note.vat;
+  }
+  return {
+    paid: (invoice.data?.content as { paid?: boolean } | undefined)?.paid === true,
+    received: payments.data.reduce((sum, payment) => sum + payment.amount, 0),
+    credited,
+    creditedAfterPaid,
+  };
 }
 
 /** Deletes the online copy. The link then shows that it is no longer available. */

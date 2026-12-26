@@ -6,6 +6,8 @@ import { autoTable } from "jspdf-autotable";
 import { creditNoteName, type CreditNote } from "./credit";
 import { formatDate } from "./dates";
 import {
+  amountDue,
+  amountReceived,
   documentTitle,
   linesOf,
   printedSupplyDate,
@@ -242,15 +244,14 @@ export function buildPdf(doc: SavedDoc): jsPDF {
     rows.push([`VAT (${VAT_PERCENT}%)`, formatAmount(totals.vat)]);
   }
   if (totals.advance > 0) rows.push(["Advance", formatAmount(totals.advance)]);
-  // Once something has been paid: what was taken off and what is left.
-  const received = doc.received ?? 0;
+  // Once something has been paid or credited: what was taken off and what is left.
+  const received = amountReceived(doc);
+  const credited = doc.credited ?? 0;
   const settled: [string, string][] = [];
-  if (received > 0) {
-    const credited = doc.credited ?? 0;
+  if (received > 0 || credited > 0) {
     if (credited > 0) settled.push(["Credit notes", formatAmount(credited)]);
-    settled.push(["Payments received", formatAmount(received)]);
-    const due = Math.max(0, totals.total - credited - received);
-    settled.push(["Balance due", `AED ${formatAmount(due)}`]);
+    if (received > 0) settled.push(["Payments received", formatAmount(received)]);
+    settled.push(["Balance due", `AED ${formatAmount(amountDue(doc))}`]);
   }
   const boxH = rows.length * 7 + 11 + settled.length * 7;
   y += 4;

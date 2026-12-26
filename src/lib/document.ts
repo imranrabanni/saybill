@@ -79,6 +79,8 @@ export interface SavedDoc extends Draft {
   originalNumber?: string;
   /** Fils taken off by credit notes, VAT included. Worked out when read, never stored. */
   credited?: number;
+  /** The part of `credited` added after the invoice was marked as paid. */
+  creditedAfterPaid?: number;
   /** Fils of recorded payments. Worked out when read, never stored. */
   received?: number;
   /** The payment records, oldest first. Only on the owner's own screens. */
@@ -129,7 +131,10 @@ export const linesOf = (doc: Lines): (DraftItem & { vat: VatChoice })[] =>
 export const totalsOf = (doc: Lines & Pick<Draft, "advance">) =>
   computeTotals(linesOf(doc), doc.advance);
 
-type Priced = Pick<SavedDoc, "items" | "vatEnabled" | "advance" | "credited" | "received" | "paid">;
+type Priced = Pick<
+  SavedDoc,
+  "items" | "vatEnabled" | "advance" | "credited" | "creditedAfterPaid" | "received" | "paid"
+>;
 
 /** What the work is worth, VAT included, before any advance or credit note. */
 export function invoiceValue(doc: Priced): number {
@@ -144,9 +149,16 @@ const balance = (doc: Priced) =>
 /** What is left to pay. Nothing once marked as paid. */
 export const amountDue = (doc: Priced) => (doc.paid ? 0 : balance(doc));
 
-/** Payments received. An invoice marked paid without a record counts as paid in full. */
-export const amountReceived = (doc: Priced) =>
-  (doc.received ?? 0) + (doc.paid ? balance(doc) : 0);
+/**
+ * Payments received. An invoice marked paid without a record counts as paid in full; a credit
+ * note made afterwards is owed back to the client and doesn't shrink what they paid.
+ */
+export function amountReceived(doc: Priced): number {
+  const received = doc.received ?? 0;
+  if (!doc.paid) return received;
+  const before = (doc.credited ?? 0) - (doc.creditedAfterPaid ?? 0);
+  return Math.max(received, totalsOf(doc).total - before);
+}
 
 export const isFullyCredited = (doc: Priced) =>
   (doc.credited ?? 0) > 0 && (doc.credited ?? 0) >= invoiceValue(doc);
