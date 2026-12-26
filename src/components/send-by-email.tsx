@@ -26,6 +26,7 @@ import { switchOffShareLink } from "@/lib/share.functions";
 import {
   committed,
   issueInvoice,
+  issueProblem,
   loadShareLink,
   saveFailedMessage,
   removeShareLink,
@@ -58,8 +59,10 @@ export function SendByEmail({ doc, onIssued }: Props) {
 
   /** Sending a draft invoice issues it first, after a confirm step. */
   const issued = (action: () => void) => {
-    if (doc.kind === "invoice" && doc.status !== "issued") setWaiting(() => action);
-    else action();
+    if (doc.kind !== "invoice" || doc.status === "issued") return action();
+    const problem = issueProblem(doc);
+    if (problem) toast.error(problem);
+    else setWaiting(() => action);
   };
 
   const issueThen = async (action: () => void) => {

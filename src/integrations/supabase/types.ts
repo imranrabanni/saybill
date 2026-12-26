@@ -248,6 +248,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      is_trn: { Args: { value: string }; Returns: boolean }
       save_payment: {
         Args: {
           p_amount: number

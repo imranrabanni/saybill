@@ -17,7 +17,7 @@ describe("account records", () => {
   afterEach(() => setAccount(null));
 
   it("starts a new account empty", () => {
-    signInTestAccount();
+    signInTestAccount(undefined, {});
     expect(listDocuments()).toEqual([]);
     expect(Object.values(loadBusiness()).join("")).toBe("");
   });

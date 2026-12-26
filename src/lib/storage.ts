@@ -6,14 +6,17 @@ import { buildCreditNote, type CreditChoice, type CreditNote } from "./credit";
 import { isIsoDate, todayIso } from "./dates";
 import {
   amountDue,
+  chargesVat,
   findIssues,
   formatNumber,
+  hasTrn,
   invoiceFromQuote,
   isTrn,
   linesOf,
   normalizeTrn,
   taxIdIssues,
   totalsOf,
+  VAT_NEEDS_TRN,
   type Amendment,
   type Business,
   type DocKind,
@@ -267,6 +270,7 @@ export function saveDocument(
     ...taxIdIssues(business.trn, business.tin ?? ""),
   ][0];
   if (identifierIssue) throw new Error(identifierIssue.message);
+  if (!hasTrn(business) && chargesVat(draft)) throw new Error(VAT_NEEDS_TRN);
   const original = links.additionalTo ? getDocument(links.additionalTo) : null;
   if (links.additionalTo && original?.status !== "issued") {
     throw new Error("Additional invoices need an issued invoice");
@@ -413,11 +417,24 @@ export function setPaid(id: string, paid: boolean, today = todayIso()) {
   }
 }
 
+/** Why a draft can't be issued with the VAT on its lines, or null. */
+export function issueProblem(invoice: SavedDoc): string | null {
+  if (!chargesVat(invoice)) return null;
+  if (!hasTrn(loadBusiness())) return VAT_NEEDS_TRN;
+  if (!hasTrn(invoice.business)) {
+    return "This draft was saved without your TRN. Amend it and save, to add your TRN, before issuing.";
+  }
+  return null;
+}
+
 /** A draft becomes Issued, for good. */
 export function issueInvoice(id: string) {
   const invoice = getDocument(id);
   if (invoice?.kind !== "invoice") throw new Error("Invoice not found");
-  if (invoice.status !== "issued") replaceDocument(id, (doc) => ({ ...doc, status: "issued" }));
+  if (invoice.status === "issued") return;
+  const problem = issueProblem(invoice);
+  if (problem) throw new Error(problem);
+  replaceDocument(id, (doc) => ({ ...doc, status: "issued" }));
 }
 
 export function amendInvoice(
@@ -429,7 +446,8 @@ export function amendInvoice(
   if (invoice?.kind !== "invoice") throw new Error("Invoice not found");
   if (invoice.status === "issued") throw new Error("An issued invoice can't be amended.");
   if (!reason.trim()) throw new Error("Say why you are changing it.");
-  const issue = findIssues(draft)[0];
+  const business = loadBusiness();
+  const issue = findIssues(draft, hasTrn(business))[0];
   if (issue) throw new Error(issue.message);
   const { vatEnabled: _switch, ...fields } = draft;
   const next = {
@@ -437,12 +455,21 @@ export function amendInvoice(
     items: linesOf(draft),
     ...(isIsoDate(supplyDate) ? { supplyDate } : {}),
   };
-  const changes = describeChanges(invoice, next);
+  // A draft saved before the TRN was added takes it on once it charges VAT.
+  const identifiers =
+    chargesVat(draft) && !hasTrn(invoice.business)
+      ? { trn: business.trn, ...(business.tin ? { tin: business.tin } : {}) }
+      : null;
+  const changes = [
+    ...(identifiers ? [`Your business TRN added: ${identifiers.trn}`] : []),
+    ...describeChanges(invoice, next),
+  ];
   if (changes.length === 0) throw new Error("Nothing has changed yet.");
   const amendment: Amendment = { date: today, reason: reason.trim(), changes };
   replaceDocument(id, ({ supplyDate: _old, vatEnabled: _oldSwitch, ...doc }) => ({
     ...doc,
     ...next,
+    business: { ...doc.business, ...identifiers },
     notes: [],
     amendments: [...(doc.amendments ?? []), amendment],
   }));
@@ -485,7 +512,9 @@ export function approveQuote(
   const quote = getDocument(quoteId);
   if (quote?.kind !== "quote") throw new Error("Quote not found");
   if (quote.cancelled) throw new Error("A cancelled quote can't be approved");
-  if (!isTrn(business.trn)) throw new Error("A 15-digit business TRN is required");
+  if (chargesVat(quote) && !hasTrn(business)) {
+    throw new Error("A 15-digit business TRN is required");
+  }
   const tin = clientTin ?? quote.clientTin ?? "";
   const issue = taxIdIssues(clientTrn, tin)[0];
   if (issue) throw new Error(issue.message);

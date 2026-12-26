@@ -7,6 +7,8 @@ import { Field } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { formatDate, todayIso } from "@/lib/dates";
 import {
+  chargesVat,
+  hasTrn,
   invoiceFromQuote,
   isBusinessReady,
   isTrn,
@@ -18,7 +20,6 @@ import {
   type SavedDoc,
 } from "@/lib/document";
 import { formatAmount } from "@/lib/money";
-import { documentName } from "@/lib/share";
 import {
   approveQuote,
   committed,
@@ -32,7 +33,7 @@ interface Props {
   onApproved: (invoice: SavedDoc) => void;
 }
 
-/** "Approve" button, then the few details to confirm before the Tax Invoice is made. */
+/** "Approve" button, then the few details to confirm before the invoice is made. */
 export function ApproveQuote({ quote, onApproved }: Props) {
   // Business settings are read when the form opens; null means it is closed.
   const [business, setBusiness] = useState<Business | null>(null);
@@ -54,8 +55,11 @@ export function ApproveQuote({ quote, onApproved }: Props) {
     );
   }
 
-  const needsTrn = !isTrn(business.trn);
-  const trn = needsTrn ? businessTrn : business.trn;
+  const today = todayIso();
+  const invoice = invoiceFromQuote(quote, today);
+  // Only a quote that charges VAT needs the business TRN.
+  const taxed = chargesVat(invoice);
+  const needsTrn = taxed && !hasTrn(business);
   const businessTrnError =
     submitted && needsTrn && !isTrn(businessTrn) ? "Enter your 15-digit TRN." : undefined;
   const clientTrnError =
@@ -66,20 +70,18 @@ export function ApproveQuote({ quote, onApproved }: Props) {
     ? taxIdIssues(clientTrn, clientTin).find((issue) => issue.field === "tin")?.message
     : undefined;
 
-  const today = todayIso();
-  const invoice = invoiceFromQuote(quote, today);
-  // "Tax Invoice" or "Invoice", from the lines' VAT choices and the TRN being confirmed.
-  const name = documentName({ ...invoice, kind: "invoice", number: "", business: { name: "", trn } });
+  // A quote that charges VAT can only become a Tax Invoice.
+  const name = taxed ? "Tax Invoice" : "Invoice";
 
   const create = async () => {
     if (busy) return;
     setSubmitted(true);
-    if (!isTrn(trn) || taxIdIssues(clientTrn, clientTin).length) return;
+    if ((needsTrn && !isTrn(businessTrn)) || taxIdIssues(clientTrn, clientTin).length) return;
     // Settings may have changed in another tab since the form opened.
     const latest = loadBusiness();
     const details = needsTrn ? { ...latest, trn: normalizeTrn(businessTrn), tin: tinFromTrn(businessTrn, latest.trn, latest.tin ?? "") } : latest;
-    if (!isBusinessReady(details) || !isTrn(details.trn)) {
-      toast.error("Check your business name and TRN in Settings first.");
+    if (!isBusinessReady(details) || (taxed && !hasTrn(details))) {
+      toast.error(`Check your business name${taxed ? " and TRN" : ""} in Settings first.`);
       return;
     }
     const businessIssue = taxIdIssues(details.trn, details.tin ?? "")[0];
@@ -119,6 +121,12 @@ export function ApproveQuote({ quote, onApproved }: Props) {
         <strong>AED {formatAmount(totalsOf(invoice).total)}</strong>. Each line keeps its VAT
         choice.
       </p>
+      {needsTrn && (
+        <p className="text-sm font-medium">
+          This quote has VAT 5% or Zero-rated 0% lines. Add your TRN here, or make a new quote with
+          No VAT (exempt) or Out of scope lines.
+        </p>
+      )}
       {needsTrn && (
         <Field
           id="businessTrn"

@@ -18,7 +18,9 @@ import { Button } from "@/components/ui/button";
 import { creditNoteName, type CreditNote } from "@/lib/credit";
 import { formatDate, todayIso } from "@/lib/dates";
 import {
+  chargesVat,
   documentTitle,
+  hasTrn,
   invoiceStatus,
   isFullyCredited,
   totalsOf,
@@ -31,8 +33,10 @@ import {
   getCreditNote,
   getDocument,
   issueInvoice,
+  issueProblem,
   listCreditNotes,
   listDocuments,
+  loadBusiness,
   saveFailedMessage,
 } from "@/lib/storage";
 
@@ -169,7 +173,7 @@ function DocumentView({ id }: { id: string }) {
 
   const open = (target: string) => void navigate({ to: "/documents/$id", params: { id: target } });
   const openInvoice = (invoice: SavedDoc) => {
-    toast.success(`Draft Tax Invoice ${invoice.number} created`);
+    toast.success(`Draft ${documentName(invoice)} ${invoice.number} created`);
     open(invoice.id);
   };
 
@@ -224,6 +228,12 @@ function DocumentView({ id }: { id: string }) {
       : approved
         ? "Approved"
         : "Open";
+  // Saved figures are never changed for the owner; they are told what to do instead.
+  const vatProblem = draft
+    ? issueProblem(doc)
+    : status === "Open" && !invoice && chargesVat(doc) && !hasTrn(loadBusiness())
+      ? "This quote has VAT 5% or Zero-rated 0% lines, and you have no TRN saved. Add your TRN in Settings, or make a new quote with No VAT (exempt) or Out of scope lines."
+      : null;
   const hasLinks = quoteLink || doc.additionalTo || additional.length > 0 || notes.length > 0;
 
   return (
@@ -267,10 +277,20 @@ function DocumentView({ id }: { id: string }) {
         </div>
       )}
 
+      {vatProblem && (
+        <p role="alert" className="print-hidden rounded-lg border border-warning/40 bg-warning-soft p-4 text-sm font-medium">
+          {vatProblem}
+        </p>
+      )}
+
       {draft && (
         <div className="print-hidden space-y-2">
           <div className="grid grid-cols-2 gap-3">
-            <Button className="h-14 text-base" onClick={() => setIssuing(true)}>
+            <Button
+              className="h-14 text-base"
+              disabled={vatProblem !== null}
+              onClick={() => setIssuing(true)}
+            >
               <Send aria-hidden /> Issue
             </Button>
             <Button variant="secondary" className="h-14 text-base" onClick={() => setForm("amend")}>

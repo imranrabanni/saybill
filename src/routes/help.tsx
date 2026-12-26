@@ -53,7 +53,7 @@ const ANSWERS = [
   {
     question: "How does a quote become an invoice?",
     answer:
-      "Approve it and it becomes a draft invoice, keeping each line's VAT choice. It is a Tax Invoice if any line is VAT 5% or Zero-rated 0%. Approving needs a valid 15-digit business TRN.",
+      "Approve it and it becomes a draft invoice, keeping each line's VAT choice. If any line is VAT 5% or Zero-rated 0%, approving needs a valid 15-digit business TRN and it becomes a Tax Invoice. If every line is exempt or out of scope, no TRN is needed and it is titled Invoice.",
   },
   {
     question: "Can prices include VAT?",
@@ -63,7 +63,12 @@ const ANSWERS = [
   {
     question: "Which VAT choices does a line have?",
     answer:
-      "VAT 5% (the usual choice), Zero-rated 0%, No VAT (exempt) or Out of scope. VAT is added only to 5% lines. You can apply one choice to all lines, or say it when you describe the job.",
+      "VAT 5% (the usual choice), Zero-rated 0%, No VAT (exempt) or Out of scope. VAT is added only to 5% lines. You can apply one choice to all lines, or say it when you describe the job. VAT 5% and Zero-rated 0% need a TRN.",
+  },
+  {
+    question: "How do I turn VAT on?",
+    answer:
+      "Add your 15-digit TRN in Settings. Without a TRN, lines can only be No VAT (exempt) or Out of scope, No VAT (exempt) is chosen for you, no VAT is added, and the title is Invoice. A draft or quote that already has VAT 5% or Zero-rated 0% lines asks you to add your TRN or change them; its amounts are never changed for you.",
   },
   {
     question: "When is an invoice titled Tax Invoice?",

@@ -6,6 +6,8 @@ import {
   normalizeNumber,
   parseAmount,
   parseQuantity,
+  VAT_CHOICE_LABELS,
+  VAT_CHOICES,
   type VatChoice,
 } from "./money";
 import { ENGLISH_HINT, isEnglishText, toLatin } from "./text";
@@ -131,6 +133,23 @@ export const linesOf = (doc: Lines): (DraftItem & { vat: VatChoice })[] =>
 export const totalsOf = (doc: Lines & Pick<Draft, "advance">) =>
   computeTotals(linesOf(doc), doc.advance);
 
+/** VAT can only be charged, at 5% or 0%, by a business with a TRN. */
+export const hasTrn = (business: Pick<Business, "trn">) => isTrn(business.trn);
+
+const isTaxed = (vat: VatChoice) => vat === "standard" || vat === "zero";
+
+/** Whether any line is VAT 5% or Zero-rated 0%. */
+export const chargesVat = (doc: Lines) => linesOf(doc).some((line) => isTaxed(line.vat));
+
+/** The choices a line can be given. */
+export const vatChoicesFor = (taxRegistered: boolean): readonly VatChoice[] =>
+  taxRegistered ? VAT_CHOICES : VAT_CHOICES.filter((choice) => !isTaxed(choice));
+
+export const VAT_HINT = "Add your TRN in Settings to turn VAT on.";
+
+export const VAT_NEEDS_TRN =
+  "VAT 5% and Zero-rated 0% need your business TRN. Add it in Settings, or change those lines to No VAT (exempt) or Out of scope.";
+
 type Priced = Pick<
   SavedDoc,
   "items" | "vatEnabled" | "advance" | "credited" | "creditedAfterPaid" | "received" | "paid"
@@ -203,7 +222,7 @@ export function invoiceStatus(
   return received > 0 ? "Part paid" : "Unpaid";
 }
 
-export function emptyItem(): DraftItem {
+export function emptyItem(taxRegistered = true): DraftItem {
   return {
     id: Math.random().toString(36).slice(2),
     code: "",
@@ -211,11 +230,11 @@ export function emptyItem(): DraftItem {
     quantity: "1",
     unitPrice: "",
     vatInclusive: false,
-    vat: "standard",
+    vat: taxRegistered ? "standard" : "exempt",
   };
 }
 
-export function emptyDraft(today: string): Draft {
+export function emptyDraft(today: string, taxRegistered = true): Draft {
   return {
     clientName: "",
     clientAddress: "",
@@ -225,13 +244,17 @@ export function emptyDraft(today: string): Draft {
     scope: "",
     issueDate: today,
     dueDate: "",
-    items: [emptyItem()],
+    items: [emptyItem(taxRegistered)],
     advance: "",
     notes: [],
   };
 }
 
-export function draftFromExtraction(found: Extraction, today: string): Draft {
+export function draftFromExtraction(
+  found: Extraction,
+  today: string,
+  taxRegistered = true,
+): Draft {
   // Anything resting on an unreadable part is left empty, so it gets asked for.
   const known = (value: string | null) => (value?.includes(UNREADABLE) ? "" : (value ?? ""));
   const text = (value: string | null) => toLatin(known(value)).trim();
@@ -251,10 +274,22 @@ export function draftFromExtraction(found: Extraction, today: string): Draft {
     );
   }
 
+  // Without a TRN nothing said or photographed can add VAT: the typed prices stand as they are.
+  if (
+    !taxRegistered &&
+    found.items.some(
+      (item) =>
+        item.price_includes_vat || (item.vat_treatment && isTaxed(item.vat_treatment)),
+    )
+  ) {
+    notes.push(`VAT was mentioned, but none is added without a TRN. Check each price. ${VAT_HINT}`);
+  }
+
   const items = found.items.map((item): DraftItem => {
-    const vat = item.vat_treatment ?? "standard";
+    const said = item.vat_treatment ?? "standard";
+    const vat = taxRegistered ? said : said === "outOfScope" ? said : "exempt";
     return {
-      ...emptyItem(),
+      ...emptyItem(taxRegistered),
       code: text(item.code),
       description: text(item.description),
       quantity: number(item.quantity),
@@ -265,7 +300,7 @@ export function draftFromExtraction(found: Extraction, today: string): Draft {
   });
 
   return {
-    ...emptyDraft(today),
+    ...emptyDraft(today, taxRegistered),
     clientName: text(found.client_name),
     clientAddress: text(found.client_address),
     clientContact: text(found.client_contact),
@@ -273,7 +308,7 @@ export function draftFromExtraction(found: Extraction, today: string): Draft {
     reference: text(found.reference),
     scope: text(found.scope),
     dueDate,
-    items: items.length > 0 ? items : [emptyItem()],
+    items: items.length > 0 ? items : [emptyItem(taxRegistered)],
     advance: number(found.advance),
     notes,
   };
@@ -286,7 +321,7 @@ export interface Issue {
 }
 
 /** Everything that must be fixed before a document can be saved. */
-export function findIssues(draft: Draft): Issue[] {
+export function findIssues(draft: Draft, taxRegistered = true): Issue[] {
   const issues: Issue[] = [];
   const add = (field: string, message: string) => issues.push({ field, message });
 
@@ -309,6 +344,17 @@ export function findIssues(draft: Draft): Issue[] {
       add(`unitPrice-${item.id}`, `Check the price for "${label}" (up to 2 decimals).`);
     }
   });
+
+  if (!taxRegistered) {
+    linesOf(draft).forEach((item, index) => {
+      if (!isTaxed(item.vat)) return;
+      const label = item.description.trim() || `item ${index + 1}`;
+      add(
+        `vat-choice-${item.id}`,
+        `"${label}" has ${VAT_CHOICE_LABELS[item.vat]}. Add your TRN in Settings, or change its VAT choice.`,
+      );
+    });
+  }
 
   if (draft.items.length === 0) add("add-item", "Add at least one item.");
   if (!isIsoDate(draft.issueDate)) add("issueDate", "Choose the document date.");

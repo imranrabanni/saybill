@@ -9,6 +9,7 @@ import { todayIso } from "@/lib/dates";
 import {
   businessProblem,
   emptyDraft,
+  hasTrn,
   linesOf,
   type Draft,
   type SavedDoc,
@@ -78,7 +79,7 @@ export function AmendInvoice({ invoice, onDone, onCancel }: AmendProps) {
   return (
     <DraftEditor
       draft={draft}
-      taxRegistered={invoice.business.trn.trim() !== ""}
+      taxRegistered={hasTrn(loadBusiness())}
       onChange={setDraft}
       onSave={() => void save()}
       onDiscard={onCancel}
@@ -117,7 +118,7 @@ interface AdditionalProps {
 
 export function AdditionalInvoice({ original, onSaved, onCancel }: AdditionalProps) {
   const [draft, setDraft] = useState<Draft>(() => ({
-    ...emptyDraft(todayIso()),
+    ...emptyDraft(todayIso(), hasTrn(loadBusiness())),
     clientName: original.clientName,
     clientAddress: original.clientAddress,
     clientContact: original.clientContact,
@@ -166,7 +167,7 @@ export function AdditionalInvoice({ original, onSaved, onCancel }: AdditionalPro
       />
       <DraftEditor
         draft={draft}
-        taxRegistered={loadBusiness().trn.trim() !== ""}
+        taxRegistered={hasTrn(loadBusiness())}
         onChange={setDraft}
         onSave={() => void save(false)}
         onDiscard={onCancel}

@@ -22,6 +22,11 @@ const blank = (): AccountRecords => ({
   links: {},
 });
 
-export function signInTestAccount(persist: () => Promise<void> = async () => {}) {
-  setAccount({ userId: "test-user", records: blank(), persist, reload: async () => blank() });
+/** Settings hold the test business, so VAT is on. Pass {} for an account with nothing saved. */
+export function signInTestAccount(
+  persist: () => Promise<void> = async () => {},
+  business: Partial<Business> = TEST_BUSINESS,
+) {
+  const records = () => ({ ...blank(), business });
+  setAccount({ userId: "test-user", records: records(), persist, reload: async () => records() });
 }

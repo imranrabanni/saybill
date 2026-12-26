@@ -22,6 +22,7 @@ import {
   draftFromExtraction,
   emptyDraft,
   findIssues,
+  hasTrn,
   invoiceStatus,
   totalsOf,
   type DocKind,
@@ -93,7 +94,7 @@ function Home() {
     setDocuments(listDocuments());
     const business = loadBusiness();
     setNeedsDetails(!business.name.trim());
-    setTaxRegistered(business.trn.trim() !== "");
+    setTaxRegistered(hasTrn(business));
   }, [version]);
 
   useEffect(() => {
@@ -111,7 +112,7 @@ function Home() {
       if (!result.ok) {
         throw new Error("limit" in result ? AI_LIMIT_MESSAGE : "Extraction failed");
       }
-      return draftFromExtraction(result.extraction, today);
+      return draftFromExtraction(result.extraction, today, hasTrn(loadBusiness()));
     },
     onMutate: () => setFailed(""),
     onSuccess: (draft) => {
@@ -126,7 +127,11 @@ function Home() {
       );
       // Keep anything already filled in; otherwise open a blank form.
       setState(
-        (current) => current && { ...current, draft: current.draft ?? emptyDraft(todayIso()) },
+        (current) =>
+          current && {
+            ...current,
+            draft: current.draft ?? emptyDraft(todayIso(), hasTrn(loadBusiness())),
+          },
       );
     },
   });
@@ -142,8 +147,8 @@ function Home() {
 
   const save = async (kind: DocKind, confirmed = false) => {
     if (!state?.draft || saving.current) return;
-    if (findIssues(state.draft).length > 0) return;
     const business = loadBusiness();
+    if (findIssues(state.draft, hasTrn(business)).length > 0) return;
     const problem = businessProblem(business);
     if (problem) {
       toast.error(problem);

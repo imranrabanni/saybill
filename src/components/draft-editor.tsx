@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -10,6 +11,8 @@ import {
   linesOf,
   tinFromTrn,
   totalsOf,
+  VAT_HINT,
+  vatChoicesFor,
   type DocKind,
   type Draft,
   type DraftItem,
@@ -18,7 +21,7 @@ import { formatAmount, lineVats, netAmount, netRate, VAT_PERCENT, type VatChoice
 
 interface Props {
   draft: Draft;
-  /** The business has a TRN, so its invoices are tax invoices. */
+  /** The business has a TRN, so it can charge VAT. */
   taxRegistered: boolean;
   onChange: (draft: Draft) => void;
   onSave: (kind: DocKind) => void;
@@ -37,7 +40,8 @@ function focusField(id: string) {
 
 export function DraftEditor(props: Props) {
   const { draft, taxRegistered, onChange, onSave, onDiscard, invoiceOnly, children } = props;
-  const issues = findIssues(draft);
+  const issues = findIssues(draft, taxRegistered);
+  const choices = vatChoicesFor(taxRegistered);
   const lines = linesOf(draft);
   const totals = totalsOf(draft);
   const vats = taxRegistered ? lineVats(lines) : null;
@@ -151,10 +155,25 @@ export function DraftEditor(props: Props) {
 
       <div className="space-y-3">
         <h3 className="font-display text-base font-bold text-foreground">Items</h3>
+        {!taxRegistered && (
+          <p className="text-sm text-muted-foreground">
+            {VAT_HINT}
+            {/* Leaving an invoice form would lose what was typed, so it only links from Home. */}
+            {!invoiceOnly && (
+              <>
+                {" "}
+                <Link to="/settings" className="font-semibold text-link underline">
+                  Open Settings
+                </Link>
+              </>
+            )}
+          </p>
+        )}
         {draft.items.length > 1 && (
           <VatSelect
             id="vat-all"
             label="VAT for all lines"
+            choices={choices}
             placeholder="Apply to all lines"
             value={lines.every((line) => line.vat === lines[0]?.vat) ? (lines[0]?.vat ?? "") : ""}
             onChange={(vat) =>
@@ -209,9 +228,10 @@ export function DraftEditor(props: Props) {
                 id={`vat-choice-${item.id}`}
                 label="VAT"
                 value={item.vat}
+                choices={choices}
                 onChange={(vat) => setItem(item.id, vatPatch(vat))}
               />
-              {item.vat === "standard" && (
+              {taxRegistered && item.vat === "standard" && (
                 <div
                   role="radiogroup"
                   aria-label={`VAT on item ${index + 1} price`}
@@ -270,7 +290,7 @@ export function DraftEditor(props: Props) {
           id="add-item"
           variant="secondary"
           className="h-12 w-full text-base"
-          onClick={() => set("items", [...draft.items, emptyItem()])}
+          onClick={() => set("items", [...draft.items, emptyItem(taxRegistered)])}
         >
           <Plus aria-hidden /> Add item
         </Button>
