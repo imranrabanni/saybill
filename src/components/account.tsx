@@ -1,7 +1,6 @@
 // Who is signed in, and whose records the pages should read.
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import {
-  createContext,
   Fragment,
   useContext,
   useEffect,
@@ -10,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { AccountContext } from "@/components/account-context";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { openAccount } from "@/lib/account-data";
@@ -22,13 +22,6 @@ import {
   setAccount,
   subscribeRecords,
 } from "@/lib/storage";
-
-interface AccountState {
-  /** undefined while the saved sign-in is being read, null when signed out */
-  userId: string | null | undefined;
-}
-
-const AccountContext = createContext<AccountState | null>(null);
 
 export function useAccount() {
   const state = useContext(AccountContext);
