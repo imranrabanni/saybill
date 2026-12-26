@@ -16,7 +16,7 @@ const MENU = [
 ] as const;
 
 const ACCOUNT_BUTTON =
-  "flex h-11 cursor-pointer items-center rounded-lg border bg-card px-4 text-sm font-semibold hover:bg-accent";
+  "flex h-11 cursor-pointer items-center rounded-lg border border-input px-4 text-sm font-semibold hover:bg-accent";
 
 export function AppHeader() {
   const { userId } = useAccount();
@@ -44,7 +44,7 @@ export function AppHeader() {
 
   return (
     <>
-      <header className="print-hidden border-b bg-card">
+      <header className="print-hidden border-b">
         <div className="mx-auto flex h-16 max-w-2xl items-center justify-between gap-3 px-4">
           <Link to="/" className="flex h-12 items-center">
             <Brand />

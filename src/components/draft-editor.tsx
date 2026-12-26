@@ -240,12 +240,12 @@ export function DraftEditor(props: Props) {
                   {[false, true].map((inclusive) => (
                     <label
                       key={String(inclusive)}
-                      className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border px-2 text-sm font-semibold text-foreground has-checked:border-primary has-checked:bg-info-soft"
+                      className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border px-2 text-sm font-semibold text-foreground has-checked:border-link has-checked:bg-info-soft"
                     >
                       <input
                         type="radio"
                         name={`vat-${item.id}`}
-                        className="size-4 shrink-0 accent-primary"
+                        className="size-4 shrink-0 accent-link"
                         checked={Boolean(item.vatInclusive) === inclusive}
                         onChange={() => setItem(item.id, { vatInclusive: inclusive })}
                       />

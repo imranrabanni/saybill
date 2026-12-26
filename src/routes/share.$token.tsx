@@ -43,7 +43,7 @@ function SharedPage() {
 
   return (
     <>
-      <header className="print-hidden border-b bg-card">
+      <header className="print-hidden border-b">
         <p className="mx-auto flex h-16 max-w-2xl items-center px-4">
           <Brand />
         </p>

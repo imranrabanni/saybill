@@ -23,11 +23,11 @@ interface Props {
 }
 
 const radio = (name: string, label: string, checked: boolean, onChange: () => void) => (
-  <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border bg-card px-2 text-sm font-semibold text-foreground has-checked:border-primary has-checked:bg-info-soft dark:text-foreground">
+  <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border bg-card px-2 text-sm font-semibold text-foreground has-checked:border-link has-checked:bg-info-soft dark:text-foreground">
     <input
       type="radio"
       name={name}
-      className="size-4 shrink-0 accent-primary"
+      className="size-4 shrink-0 accent-link"
       checked={checked}
       onChange={onChange}
     />
@@ -124,7 +124,7 @@ export function CreditNoteForm({ invoice, onCreated, onCancel }: Props) {
               <label className="flex min-h-11 cursor-pointer items-start gap-3">
                 <input
                   type="checkbox"
-                  className="mt-1 size-5 shrink-0 accent-primary"
+                  className="mt-1 size-5 shrink-0 accent-link"
                   checked={Boolean(choice)}
                   onChange={(event) =>
                     set(event.target.checked ? { by: "quantity", value: "" } : undefined)

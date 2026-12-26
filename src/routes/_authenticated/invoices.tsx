@@ -91,7 +91,7 @@ function InvoicesPage() {
                 key={chip.label}
                 variant={chip.show === show ? "default" : "outline"}
                 aria-pressed={chip.show === show}
-                className="h-10 rounded-full px-4"
+                className={`h-10 rounded-full px-4 ${chip.show === show ? "bg-brand text-brand-foreground hover:bg-brand/90" : ""}`}
                 onClick={() =>
                   void navigate({ search: chip.show ? { show: chip.show } : {}, replace: true })
                 }

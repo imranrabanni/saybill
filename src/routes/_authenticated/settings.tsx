@@ -6,12 +6,6 @@ import { useRecordsVersion } from "@/components/account";
 import { Field } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { taxIdIssues, tinFromTrn, type Business } from "@/lib/document";
-import {
-  DEFAULT_APPEARANCE,
-  loadAppearance,
-  saveAppearance,
-  type Appearance,
-} from "@/lib/appearance";
 import { committed, loadBusiness, saveBusiness, saveFailedMessage } from "@/lib/storage";
 import { ENGLISH_HINT, isEnglishText, toLatin } from "@/lib/text";
 
@@ -33,12 +27,6 @@ export const Route = createFileRoute("/_authenticated/settings")({
 });
 
 type TextKey = Exclude<keyof Business, "logo">;
-
-const APPEARANCES: { value: Appearance; label: string }[] = [
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-  { value: "system", label: "System default" },
-];
 
 const BUSINESS_FIELDS: [TextKey, string][] = [
   ["name", "Business name"],
@@ -79,7 +67,6 @@ async function readLogo(file: File): Promise<string> {
 
 function SettingsPage() {
   const [business, setBusiness] = useState<Business | null>(null);
-  const [appearance, setAppearance] = useState<Appearance>(DEFAULT_APPEARANCE);
 
   // Set once the owner types, so a background refresh leaves their edits alone.
   const edited = useRef(false);
@@ -90,7 +77,6 @@ function SettingsPage() {
     const saved = loadBusiness();
     setBusiness({ ...saved, tin: saved.tin ?? tinFromTrn(saved.trn, "", "") });
   }, [version]);
-  useLayoutEffect(() => setAppearance(loadAppearance()), []);
 
   const set = (key: keyof Business, value: string) => {
     edited.current = true;
@@ -215,32 +201,6 @@ function SettingsPage() {
             </Button>
           </form>
         )}
-        <fieldset className="mt-4 rounded-xl border bg-card px-4 pb-4">
-          <legend className="float-left w-full py-3 font-display text-lg font-bold text-foreground">
-            Appearance
-          </legend>
-          <div className="clear-both grid gap-2 sm:grid-cols-3">
-            {APPEARANCES.map(({ value, label }) => (
-              <label
-                key={value}
-                className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold text-foreground has-checked:border-primary has-checked:bg-info-soft dark:text-foreground"
-              >
-                <input
-                  type="radio"
-                  name="appearance"
-                  value={value}
-                  className="size-4 shrink-0 accent-primary"
-                  checked={appearance === value}
-                  onChange={() => {
-                    setAppearance(value);
-                    saveAppearance(value);
-                  }}
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
     </main>
   );
 }

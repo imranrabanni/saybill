@@ -210,7 +210,7 @@ export function Home() {
         )}
 
         <form
-          className="space-y-3 rounded-xl border border-primary bg-card p-4"
+          className="space-y-3 rounded-xl border border-brand bg-card p-4"
           onSubmit={(event) => {
             event.preventDefault();
             if (state?.text.trim() && !capturing) read.mutate(state.text);
@@ -281,7 +281,7 @@ export function Home() {
 
         {state?.draft && (
           // Hidden while re-reading so edits can't be overwritten by the new result.
-          <div inert={read.isPending} className={read.isPending ? "opacity-50" : ""}>
+          <div inert={read.isPending} className={read.isPending ? "opacity-70" : ""}>
             <DraftEditor
               draft={state.draft}
               taxRegistered={taxRegistered}

@@ -36,6 +36,8 @@
   --font-display: "Red Hat Display", "Radio Canada Big", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Source Code Pro", ui-monospace, monospace;
   --color-link: var(--link);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
   --color-field: var(--field);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
@@ -86,89 +88,54 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
+/* One appearance for everyone: the landing page's palette. */
 :root {
+  color-scheme: dark;
   /* 12px for buttons and lists (rounded-lg); 16px for hero and summary cards (rounded-xl) */
   --radius: 0.75rem;
-  /* SayBill palette: sand #F7ECDF, white cards, line #E3D8CB, cobalt #1D4ED8, ink #201B13 */
-  --background: oklch(0.9482 0.0210 72.15);
-  --foreground: oklch(0.2252 0.0167 79.37);
-  --card: oklch(1 0 0);
+  /* Navy #0B0F1E, card #151B30, line #2A3354, off-white #F5F1EA, blue #1D4ED8 / #7EA2FF, yellow #FFD54A */
+  --background: oklch(0.1730 0.0319 271.41);
+  --foreground: oklch(0.9593 0.0103 81.80);
+  --card: oklch(0.2277 0.0419 270.70);
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--card-foreground);
-  --primary: oklch(0.4882 0.2172 264.38);
-  --primary-foreground: oklch(1 0 0);
-  --link: var(--primary);
-  --secondary: oklch(0.9663 0.0209 72.15);
+  --primary: oklch(0.8855 0.1570 91.66);
+  --primary-foreground: oklch(0.1730 0.0319 271.41);
+  /* Blue accent for selected tabs and chips; --link is its readable form for text. */
+  --brand: oklch(0.4882 0.2172 264.38);
+  --brand-foreground: oklch(1 0 0);
+  --link: oklch(0.7255 0.1415 266.87);
+  --secondary: oklch(0.2972 0.0743 268.98);
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.9597 0.0193 72.58);
-  --muted-foreground: oklch(0.4476 0.0211 72.78);
-  --accent: oklch(0.9597 0.0193 72.58);
+  --muted: oklch(0.2030 0.0426 272.01);
+  --muted-foreground: oklch(0.8006 0.0317 273.54);
+  --accent: oklch(0.2972 0.0743 268.98);
   --accent-foreground: var(--foreground);
-  --field: oklch(0.9769 0.0147 70.89);
-  --success: oklch(0.3925 0.0896 152.54);
-  --success-soft: oklch(0.9624 0.0434 156.74);
-  --warning: oklch(0.4316 0.1049 56.61);
-  --warning-soft: oklch(0.9506 0.0353 68.75);
-  --destructive: oklch(0.4997 0.1988 27.47);
-  --destructive-foreground: oklch(1 0 0);
-  --danger-soft: oklch(0.9506 0.0247 29.93);
-  --info: oklch(0.2766 0.1081 269.28);
-  --info-soft: oklch(0.9554 0.0188 282.77);
-  --border: oklch(0.8875 0.0214 72.13);
-  --input: oklch(0.8458 0.0280 72.77);
-  --ring: var(--primary);
-  --chart-1: var(--primary);
+  --field: oklch(0.2030 0.0426 272.01);
+  --success: oklch(0.8284 0.1320 154.51);
+  --success-soft: oklch(0.2962 0.0572 153.44);
+  --warning: var(--primary);
+  --warning-soft: oklch(0.3067 0.0538 90.00);
+  --destructive: oklch(0.74 0.16 24);
+  --destructive-foreground: oklch(0.1730 0.0319 271.41);
+  --danger-soft: oklch(0.29 0.07 22);
+  --info: oklch(0.9449 0.0262 274.11);
+  --info-soft: oklch(0.2972 0.0743 268.98);
+  --border: oklch(0.3294 0.0599 271.23);
+  --input: oklch(0.5761 0.0753 273.90);
+  --ring: var(--link);
+  --chart-1: var(--link);
   --chart-2: var(--success);
   --chart-3: var(--warning);
   --chart-4: var(--destructive);
   --chart-5: var(--muted-foreground);
-  --sidebar: var(--background);
-  --sidebar-foreground: var(--foreground);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: var(--accent);
-  --sidebar-accent-foreground: var(--accent-foreground);
-  --sidebar-border: var(--border);
-  --sidebar-ring: var(--ring);
-}
-
-.dark {
-  color-scheme: dark;
-  --background: oklch(0.16 0.045 264);
-  --foreground: oklch(0.96 0.01 250);
-  --card: oklch(0.22 0.05 264);
-  --card-foreground: var(--foreground);
-  --popover: var(--card);
-  --popover-foreground: var(--card-foreground);
-  --primary: oklch(0.4882 0.2172 264.38);
-  --primary-foreground: oklch(1 0 0);
-  --link: oklch(0.77 0.11 262);
-  --secondary: oklch(0.28 0.055 262);
-  --secondary-foreground: var(--foreground);
-  --muted: oklch(0.26 0.045 262);
-  --muted-foreground: oklch(0.78 0.025 255);
-  --accent: oklch(0.3 0.05 260);
-  --accent-foreground: var(--foreground);
-  --field: oklch(0.19 0.045 264);
-  --success: oklch(0.89 0.11 155);
-  --success-soft: oklch(0.33 0.07 155);
-  --warning: oklch(0.88 0.1 70);
-  --warning-soft: oklch(0.33 0.065 60);
-  --destructive: oklch(0.74 0.16 24);
-  --destructive-foreground: oklch(0.16 0.045 264);
-  --danger-soft: oklch(0.31 0.085 20);
-  --info: oklch(0.91 0.04 270);
-  --info-soft: oklch(0.34 0.09 272);
-  --border: oklch(1 0 0 / 16%);
-  --input: oklch(1 0 0 / 28%);
-  --ring: var(--link);
   --sidebar: var(--card);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: var(--accent);
-  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-accent-foreground: var(--accent-foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 }
@@ -188,6 +155,11 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* Body-face lines inside a heading keep normal word spaces. */
+  .font-display .font-sans {
+    font-variant-numeric: normal;
+  }
+
   /* Room for the menu fixed to the bottom of signed-in pages. */
   body:has(nav[aria-label="Menu"]) {
     padding-bottom: 5rem;
@@ -198,11 +170,30 @@
   }
 }
 
+/* The landing page's headline weight; unlayered so it wins over font-bold. */
+h1.font-display,
+h2.font-display {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
 /* "Print" sends only the rendered document pages to the printer, full A4. */
 @media print {
   @page {
     size: A4;
     margin: 0;
+  }
+
+  /* Paper stays white with dark ink, whatever the screen looks like. */
+  :root {
+    color-scheme: light;
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.2252 0.0167 79.37);
+    --card: oklch(1 0 0);
+    --muted: oklch(1 0 0);
+    --muted-foreground: oklch(0.4476 0.0211 72.78);
+    --border: oklch(0.8875 0.0214 72.13);
+    --link: oklch(0.4882 0.2172 264.38);
   }
 
   body {

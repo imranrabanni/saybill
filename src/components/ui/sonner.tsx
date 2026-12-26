@@ -5,6 +5,16 @@ type ToasterProps = React.ComponentProps<typeof Sonner>;
 const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
+      theme="dark"
+      // Sonner's own dark theme is black; these keep toasts on the app's card colours and font.
+      style={
+        {
+          "--normal-bg": "var(--card)",
+          "--normal-text": "var(--foreground)",
+          "--normal-border": "var(--border)",
+          fontFamily: "var(--font-sans)",
+        } as React.CSSProperties
+      }
       className="toaster group"
       toastOptions={{
         classNames: {

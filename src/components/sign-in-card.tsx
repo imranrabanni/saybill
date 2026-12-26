@@ -217,7 +217,7 @@ export function SignInCard() {
         <Button
           type="button"
           variant="outline"
-          className="h-12 w-full gap-[10px] border-[#747775] bg-[#FFFFFF] px-3 font-['Google_Sans'] text-[#1F1F1F] hover:bg-[#F2F2F2] hover:text-[#1F1F1F] dark:border-[#8E918F] dark:bg-[#131314] dark:text-[#E3E3E3] dark:hover:bg-[#1F1F1F] dark:hover:text-[#E3E3E3]"
+          className="h-12 w-full gap-[10px] border-[#8E918F] bg-[#131314] px-3 font-['Google_Sans'] text-[#E3E3E3] hover:bg-[#1F1F1F] hover:text-[#E3E3E3]"
           disabled={busy}
           onClick={google}
         >
