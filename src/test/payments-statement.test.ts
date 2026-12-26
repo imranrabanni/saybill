@@ -9,7 +9,7 @@ import {
   matchesFilter,
 } from "@/lib/document";
 import { isSafeReminder, reminderFacts, standardReminder } from "@/lib/reminder";
-import { buildStatement, statementClients } from "@/lib/statement";
+import { buildStatement, clientSummaries, statementClients } from "@/lib/statement";
 import {
   createCreditNote,
   deletePayment,
@@ -168,5 +168,23 @@ describe("statement of account", () => {
     const id = issued();
     setPaid(id, true, "2026-11-20");
     expect(statement().closing).toBe(0);
+  });
+
+  it("summarises every document client with statement totals", () => {
+    const first = issued("2026-10-01");
+    const second = issued("2026-11-01", "BLUE  CAFE");
+    saveDocument("quote", draft("2026-11-02", "Quote Only"), TEST_BUSINESS);
+    pay(first, "300", "2026-10-20");
+    createCreditNote(second, {
+      reason: "Discount",
+      choices: [{ itemId: "a", by: "amount", value: "100" }],
+      today: "2026-11-05",
+    });
+    pay(second, "200", "2026-11-10");
+
+    expect(clientSummaries(listDocuments(), listAllCreditNotes())).toEqual([
+      { key: "blue cafe", name: "BLUE CAFE", invoiced: 210000, paid: 50000, due: 149500 },
+      { key: "quote only", name: "Quote Only", invoiced: 0, paid: 0, due: 0 },
+    ]);
   });
 });

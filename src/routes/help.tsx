@@ -88,7 +88,7 @@ const ANSWERS = [
   {
     question: "How do I make a statement for a client?",
     answer:
-      "Open Invoices and tap Statement of account. Choose the client and, if you like, dates. It lists issued invoices, credit notes and payments with a running balance, and you can download it as a PDF.",
+      "Open Clients and tap a client. Choose dates if you like. It lists issued invoices, credit notes and payments with a running balance, and you can download it as a PDF.",
   },
   {
     question: "Where do my bank details appear?",

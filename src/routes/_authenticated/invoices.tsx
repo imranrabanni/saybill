@@ -1,5 +1,4 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ScrollText } from "lucide-react";
 import { useLayoutEffect, useState } from "react";
 
 import { useRecordsVersion } from "@/components/account";
@@ -64,14 +63,7 @@ function InvoicesPage() {
 
   return (
     <main className="mx-auto max-w-2xl space-y-4 px-4 py-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="font-display text-2xl font-bold">Invoices</h1>
-          <Button asChild variant="secondary" className="h-11">
-            <Link to="/statement">
-              <ScrollText aria-hidden /> Statement of account
-            </Link>
-          </Button>
-        </div>
+        <h1 className="font-display text-2xl font-bold">Invoices</h1>
         {invoices && <OwedTiles invoices={invoices} today={today} />}
         {invoices && (
           <AskInvoices client={invoices.find((doc) => doc.status === "issued")?.clientName} />

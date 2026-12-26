@@ -63,6 +63,44 @@ export function statementClients(docs: SavedDoc[]): { key: string; name: string 
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+export interface ClientSummary {
+  key: string;
+  name: string;
+  /** Issued invoice values before advances, credit notes or payments. */
+  invoiced: number;
+  /** Advances and payments, including an invoice marked as paid. */
+  paid: number;
+  /** The statement's closing balance; a minus sign is in the client's favour. */
+  due: number;
+}
+
+/** Every named client on the account's documents, using the statement's money rules. */
+export function clientSummaries(docs: SavedDoc[], notes: CreditNote[]): ClientSummary[] {
+  const names = new Map<string, string>();
+  for (const doc of docs) {
+    const name = doc.clientName.replace(/\s+/g, " ").trim();
+    if (!name) continue;
+    const key = statementKey(name);
+    if (!names.has(key)) names.set(key, name);
+  }
+
+  return [...names]
+    .map(([key, name]) => {
+      const invoices = issued(docs).filter((doc) => statementKey(doc.clientName) === key);
+      const invoiceIds = new Set(invoices.map((invoice) => invoice.id));
+      const invoiced = invoices.reduce((sum, invoice) => sum + invoiceValue(invoice), 0);
+      const paid = invoices.reduce(
+        (sum, invoice) => sum + totalsOf(invoice).advance + amountReceived(invoice),
+        0,
+      );
+      const credited = notes
+        .filter((note) => invoiceIds.has(note.invoiceId))
+        .reduce((sum, note) => sum + note.difference + note.vat, 0);
+      return { key, name, invoiced, paid, due: invoiced - paid - credited };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 interface Choice {
   client: string;
   from: string;

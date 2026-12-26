@@ -5,3 +5,4 @@
 
 - Done: reference landing at / for signed-out visitors; isolated styles, desktop/phone/motion/navigation checks and existing Home checked with a temporary test account.
 - Done: every screen uses the landing page's dark look; Light/Dark/System setting removed; PDFs and print stay white. Not published.
+- Done: Clients screen with statement totals and search; statements moved out of Invoices; Help and tests updated. Checked at 320px and desktop. Not published.

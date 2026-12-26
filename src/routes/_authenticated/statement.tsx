@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/select";
 import { todayIso } from "@/lib/dates";
 import { formatAmount } from "@/lib/money";
-import { buildStatement, statementClients } from "@/lib/statement";
+import { buildStatement, clientSummaries } from "@/lib/statement";
 import { listAllCreditNotes, listDocuments, loadBusiness } from "@/lib/storage";
 
 const TITLE = "Statement of Account — SayBill";
@@ -69,7 +69,7 @@ function StatementPage() {
       replace: true,
       resetScroll: false,
     });
-  const clients = records ? statementClients(records.documents) : [];
+  const clients = records ? clientSummaries(records.documents, records.notes) : [];
   const backwards = Boolean(from && to && from > to);
   // Kept the same between renders, so the PDF is only made again when something changes.
   const statement = useMemo(
@@ -89,10 +89,10 @@ function StatementPage() {
   return (
     <main className="mx-auto max-w-2xl space-y-4 px-4 py-6 print:m-0 print:max-w-none print:space-y-0 print:p-0">
       <Link
-        to="/invoices"
+        to="/clients"
         className="print-hidden inline-flex min-h-12 items-center gap-2 font-semibold text-link"
       >
-        <ArrowLeft className="size-5" aria-hidden /> Invoices
+        <ArrowLeft className="size-5" aria-hidden /> Clients
       </Link>
       <h1 className="print-hidden font-display text-2xl font-bold">Statement of Account</h1>
       {records && clients.length === 0 && (
@@ -137,6 +137,11 @@ function StatementPage() {
             />
           </div>
         </div>
+      )}
+      {records && client && !statement && !backwards && (
+        <p className="rounded-xl border border-dashed bg-card p-4">
+          This client has no issued invoices yet. Issue an invoice to see their statement.
+        </p>
       )}
       {statement && (
         <>
