@@ -92,7 +92,13 @@ export function buildStatement(
     const { advance } = totalsOf(invoice);
     if (advance > 0) add(1, issueDate, `Advance on ${number}`, 0, advance);
     for (const note of notes.filter((other) => other.invoiceId === invoice.id)) {
-      add(2, note.issueDate, `Credit note ${note.number} (${number})`, 0, note.difference + note.vat);
+      add(
+        2,
+        note.issueDate,
+        `Credit note ${note.number} (${number})`,
+        0,
+        note.difference + note.vat,
+      );
     }
     for (const payment of invoice.payments ?? []) {
       const method = PAYMENT_METHOD_LABELS[payment.method];

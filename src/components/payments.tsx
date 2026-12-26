@@ -74,7 +74,10 @@ export function Payments({ invoice, onChange }: Props) {
   ];
 
   return (
-    <section aria-labelledby="payments-heading" className="print-hidden space-y-3 rounded-xl border bg-card p-4">
+    <section
+      aria-labelledby="payments-heading"
+      className="print-hidden space-y-3 rounded-xl border bg-card p-4"
+    >
       <h2 id="payments-heading" className="font-display text-lg font-bold">
         Payments
       </h2>
@@ -146,7 +149,11 @@ export function Payments({ invoice, onChange }: Props) {
         <PaymentForm invoice={invoice} onDone={done} />
       ) : (
         due > 0 && (
-          <Button variant="secondary" className="h-12 w-full text-base" onClick={() => setEditing("new")}>
+          <Button
+            variant="secondary"
+            className="h-12 w-full text-base"
+            onClick={() => setEditing("new")}
+          >
             <Plus aria-hidden /> Record payment
           </Button>
         )
@@ -228,7 +235,13 @@ function PaymentForm({
         void save();
       }}
     >
-      <Field id="paymentDate" label="Payment date" type="date" value={input.date} onChange={(date) => set({ date })} />
+      <Field
+        id="paymentDate"
+        label="Payment date"
+        type="date"
+        value={input.date}
+        onChange={(date) => set({ date })}
+      />
       <Field
         id="paymentAmount"
         label="Amount (AED)"

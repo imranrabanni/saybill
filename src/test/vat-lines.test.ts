@@ -30,7 +30,12 @@ const draft = (...items: DraftItem[]) => ({
   clientName: "Blue Cafe",
   items,
 });
-const mixed = draft(line("a", "standard"), line("b", "zero"), line("c", "exempt"), line("d", "outOfScope"));
+const mixed = draft(
+  line("a", "standard"),
+  line("b", "zero"),
+  line("c", "exempt"),
+  line("d", "outOfScope"),
+);
 const trn = TEST_BUSINESS.trn;
 
 describe("VAT on each line", () => {
@@ -68,7 +73,12 @@ describe("VAT on each line", () => {
       clientTrn: "",
       supplyDate: "",
     });
-    expect(invoice.items.map((item) => item.vat)).toEqual(["standard", "zero", "exempt", "outOfScope"]);
+    expect(invoice.items.map((item) => item.vat)).toEqual([
+      "standard",
+      "zero",
+      "exempt",
+      "outOfScope",
+    ]);
     expect(totalsOf(invoice).total).toBe(40500);
   });
 
@@ -79,7 +89,10 @@ describe("VAT on each line", () => {
   });
 
   it("calls a credit note a tax credit note only against a Tax Invoice", () => {
-    for (const [vat, taxInvoice] of [["zero", true], ["exempt", false]] as const) {
+    for (const [vat, taxInvoice] of [
+      ["zero", true],
+      ["exempt", false],
+    ] as const) {
       const { id } = saveDocument("invoice", draft(line("a", vat)), TEST_BUSINESS);
       issueInvoice(id);
       const note = createCreditNote(id, { reason: "Agreed", choices: "full", today: "2026-12-26" });
