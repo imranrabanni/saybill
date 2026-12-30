@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "run_id": "01a2c656-6886-7bca-aee1-56e5f914385e",
+  "refreshed_at": "2026-12-30T09:45:58.364159439Z",
+  "nudged_at": "2026-12-30T09:29:59.373Z",
+  "title": "Next steps to get small UAE businesses paid",
+  "period": "23 to 30 December 2026",
+  "window": {
+    "from": "2026-12-23",
+    "to": "2026-12-30",
+    "visits": 45
+  },
+  "reports": [],
+  "steps": [
+    {
+      "id": "run-deep-security-scan",
+      "lane": "launch",
+      "title": "Run a deep security scan",
+      "status": "open",
+      "problem": "No one has checked that each business sees only its own invoices",
+      "cause": "Businesses sign in and keep their clients, prices and bank details in SayBill, and no deep security scan has ever run on it.",
+      "kind": "change",
+      "source": "security-scan",
+      "cta": "Run a deep security scan",
+      "change": "Scan every sign-in page and share link, so each business's invoices stay private to it.",
+      "message": "Please run a deep security scan of SayBill. Businesses keep their clients, invoices and bank details in it and no deep scan has run yet. This is step run-deep-security-scan in .lovable/north-star/next-steps.json.",
+      "context": "Last deep security scan: never. The app requires sign-in (Google or email) and saves each account's quotes, invoices, business settings and public share links in the backend; the project's memory says one account must never read another's data. Run the deep security scan and fix what it finds that opens one account's data to another."
+    },
+    {
+      "id": "check-app-for-bugs",
+      "lane": "launch",
+      "title": "Check the app for bugs",
+      "status": "open",
+      "problem": "SayBill hasn't had a bug check yet",
+      "cause": "A check looks through the whole app and lists what is broken, so you can pick what to fix.",
+      "kind": "change",
+      "source": "qa-review",
+      "cta": "Check the app for bugs",
+      "change": "Look through quotes, invoices and the PDF pages, then list what is broken to choose fixes from.",
+      "message": "Please check SayBill for bugs and list what you find so I can pick what to fix. This is step check-app-for-bugs in .lovable/north-star/next-steps.json.",
+      "context": "QA review status: never ran, due; 205 files in the project. The app signs people in and keeps their data in a backend. Project monitoring has no pending findings. Use the check-for-bugs skill; list findings only, fix nothing unasked."
+    }
+  ]
+}
